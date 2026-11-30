@@ -32,7 +32,7 @@ body:
     id: bepinex-version
     attributes:
       label: BepInEx version
-      placeholder: e.g. 5.4.2351
+      placeholder: e.g. 5.4.2360
     validations:
       required: true
   - type: input

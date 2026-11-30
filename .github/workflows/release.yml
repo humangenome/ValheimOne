@@ -38,7 +38,7 @@ concurrency:
   cancel-in-progress: false
 
 env:
-  BEPINEX_VERSION: 5.4.2351
+  BEPINEX_VERSION: 5.4.2360
   RELEASE_TAG: ${{ inputs.tag || github.ref_name }}
   DRY_RUN: ${{ github.event.inputs.dry_run || 'false' }}
 
@@ -295,7 +295,7 @@ jobs:
           # The workflow's own token (Security 2026-11-25). A draft this step
           # creates is authored github-actions[bot]; to keep humangenome as the
           # author, make the draft by hand as humangenome before the tag, and
-          # this step only refreshes its three assets (the branch below).
+          # this step only refreshes its assets (the branch below).
           GH_TOKEN: ${{ github.token }}
           VERSION: ${{ steps.version.outputs.version }}
         run: |
@@ -306,8 +306,7 @@ jobs:
             "${out}/ValheimOne-${VERSION}.zip"
             "${out}/ValheimOne-full-${VERSION}.zip"
             "${out}/SHA256SUMS-${VERSION}.txt"
-            "${out}/UnityDoorstop-4.4.0-source.zip"
-            "${out}/UnityDoorstop-4.5.0-source.zip"
+            "${out}/UnityDoorstop-4.6.0-source.zip"
           )
 
           notes="${RUNNER_TEMP}/notes.md"
@@ -365,7 +364,7 @@ jobs:
           gh release view "${RELEASE_TAG}" --json assets --jq '.assets[].name' | LC_ALL=C sort > "${RUNNER_TEMP}/assets.txt"
           cat "${RUNNER_TEMP}/assets.txt"
           for f in "SHA256SUMS-${VERSION}.txt" "ValheimOne-${VERSION}.zip" "ValheimOne-full-${VERSION}.zip" \
-                   "UnityDoorstop-4.4.0-source.zip" "UnityDoorstop-4.5.0-source.zip"; do
+                   "UnityDoorstop-4.6.0-source.zip"; do
             grep -Fxq "${f}" "${RUNNER_TEMP}/assets.txt" || {
               echo "::error::draft release ${RELEASE_TAG} is missing asset ${f}"
               exit 1

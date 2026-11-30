@@ -34,9 +34,9 @@ DOTNET_NOTICES = ("has", "uses third-party libraries or other resources that may
 NOTICE_TEXTS = {}
 
 NOTICE_TEXTS = {
-    'bepinex': ('https://github.com/AzumattDev/BepInEx/blob/fd72254e7debd1b8b7289c1639a8a231c49e403f/LICENSE',
+    'bepinex': ('https://github.com/AzumattDev/BepInEx/blob/b89fcc8ecbec7e07cd37b67315b932506084e8b4/LICENSE',
         'd239efdbe97c206acfc94cf9904773ef75e6c950ff546f25279f8f887dad7534', 21, 'MIT License'),
-    'bepinex-harmony': ('https://github.com/BepInEx/BepInEx.Harmony/blob/6830e686c7931164a4e34595a34cbfa15846d1d4/LICENSE',
+    'bepinex-harmony': ('https://github.com/BepInEx/BepInEx.Harmony/blob/d4cdcb4cdeac14a0b77012165f5f5a9f5032a9fa/LICENSE',
         '9d4132ed751e497e7fd3a7654a17f5e92605a3a4bf5fb157c14ec419a229bf99', 21, 'MIT License'),
     'harmonyx': ('https://github.com/BepInEx/HarmonyX/blob/v2.9.0/LICENSE',
         '7e54ab4766ef78637a05fb3454663a66de6bb960dbd4c7088890ed76b0844f36', 21, 'MIT License'),
@@ -46,9 +46,7 @@ NOTICE_TEXTS = {
         'c097311ac08a165df6c8f2d238420824045bb7dca0ba7a69f28021e4a66259d7', 21, 'The MIT License (MIT)'),
     'cecil': ('https://github.com/jbevain/cecil/blob/0.10.4/LICENSE.txt',
         '87a6d407286eaf3c69af85dd0c023db7e33551b2bb1003b369de7d0804bdba55', 21, 'Copyright (c) 2008 - 2015 Jb Evain'),
-    'doorstop-4.4.0': ('https://github.com/NeighTools/UnityDoorstop/blob/v4.4.0/LICENSE',
-        '814cf1a7e79dc6a3eda3d197fa7ded36c3b733917ed5da1e8cc135eb24f3ac09', 504, '                  GNU LESSER GENERAL PUBLIC LICENSE'),
-    'doorstop-4.5.0': ('https://github.com/NeighTools/UnityDoorstop/blob/v4.5.0/LICENSE',
+    'doorstop-4.6.0': ('https://github.com/NeighTools/UnityDoorstop/blob/v4.6.0/LICENSE',
         '814cf1a7e79dc6a3eda3d197fa7ded36c3b733917ed5da1e8cc135eb24f3ac09', 504, '                  GNU LESSER GENERAL PUBLIC LICENSE'),
 }
 

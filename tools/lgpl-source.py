@@ -26,16 +26,13 @@ import tempfile
 import zipfile
 
 COMPONENTS = {
-    # UnityDoorstop 4.4.0 (LGPL-2.1): winhttp.dll and doorstop_libs/libdoorstop_x64.dylib in the full zip are byte for
-    # byte the x64 files of its own release (doorstop_win_release_4.4.0.zip, doorstop_macos_release_4.4.0.zip).
-    "UnityDoorstop-4.4.0": {"repo": "https://github.com/NeighTools/UnityDoorstop.git",
-        "commit": "851712bfef21c90e01c951e024609e76716d55f9",
-        "files": 54, "digest": "ad6d5e9111e15e9fef2f30bd35941e95d3ff40dd2819cba7d6cfde3d3a8830dd", "licence": "LGPL-2.1"},
-    # UnityDoorstop 4.5.0 (LGPL-2.1): doorstop_libs/libdoorstop_x64.so is byte for byte x64/libdoorstop.so of
-    # doorstop_linux_release_4.5.0.zip.
-    "UnityDoorstop-4.5.0": {"repo": "https://github.com/NeighTools/UnityDoorstop.git",
-        "commit": "33dab9a6733862eb81869ff08431d9478b28784b",
-        "files": 54, "digest": "3a8b2793258c74e8eb4ac4d5eabd93143724e6db0a3bcb3d4e492f4bfeeb4417", "licence": "LGPL-2.1"},
+    # UnityDoorstop 4.6.0 (LGPL-2.1), BepInExPack_Valheim 5.4.2360: in the full zip, winhttp.dll and
+    # doorstop_libs/libdoorstop_x64.so are byte for byte x64/winhttp.dll of doorstop_win_release_4.6.0.zip and
+    # x64/libdoorstop.so of doorstop_linux_release_4.6.0.zip, and doorstop_libs/libdoorstop_x64.dylib is
+    # universal/libdoorstop.dylib of doorstop_macos_release_4.6.0.zip.
+    "UnityDoorstop-4.6.0": {"repo": "https://github.com/NeighTools/UnityDoorstop.git",
+        "commit": "1c3ece1f1e6c20f4aa74d5402baabf8a0098d282",
+        "files": 55, "digest": "bed073dbf3046120947c18cbcbbfc85d9e8226ac95fefe6dc8891b6be996c807", "licence": "LGPL-2.1"},
 }
 
 # Never in a shipped archive (the published-file scanner's CI-file rule).

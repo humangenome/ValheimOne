@@ -24,8 +24,8 @@ skip_build=false
 [[ "${1:-}" == "--skip-build" ]] && skip_build=true
 
 # BepInEx pack pin (denikson/BepInExPack_Valheim on Thunderstore).
-bepinex_pack_version="5.4.2351"
-bepinex_pack_sha256="bce631497976a93977ceb08e166712e6c31d15244956f89f17df092a9b62e29f"
+bepinex_pack_version="5.4.2360"
+bepinex_pack_sha256="6bca77b1016acfe0ffaebb6534c84b12ae8d12e5a96abbf59ec6e4526204fc6f"
 bepinex_pack_url="https://thunderstore.io/package/download/denikson/BepInExPack_Valheim/${bepinex_pack_version}/"
 bepinex_pack_cache="${repo_root}/tools/cache/BepInExPack_Valheim-${bepinex_pack_version}.zip"
 
@@ -140,8 +140,8 @@ full_zip="${out_dir}/ValheimOne-full-${version}.zip"
 make_zip "${full_stage}" "${full_zip}"
 python3 "${repo_root}/tools/verify-release-notices.py" full "${full_zip}" || fail "full zip is missing a licence notice"
 # ------------ LGPL sources for the release
-# The full zip ships UnityDoorstop 4.4.0 and 4.5.0 (LGPL-2.1), so the release carries their complete
-# source: built from the pinned upstream commits and checked file by file.
+# The full zip ships UnityDoorstop 4.6.0 (LGPL-2.1), so the release carries its complete source:
+# built from the pinned upstream commit and checked file by file.
 python3 "${repo_root}/tools/lgpl-source.py" build "${out_dir}" >/dev/null || fail "could not build the LGPL source archives"
 python3 "${repo_root}/tools/lgpl-source.py" check "${out_dir}" || fail "the release folder lacks an LGPL source archive"
 
