@@ -1,5 +1,6 @@
 using System;
 using System.Diagnostics;
+using System.Globalization;
 using System.Reflection;
 using System.Threading;
 using HarmonyLib;
@@ -19,6 +20,8 @@ internal static class WorldSavePatch
     // A failed save logs its reason just after EndSave; wait this long for it before reporting.
     private const double FailureMessageWaitSeconds = 2d;
     private const int MaximumMessageLength = 160;
+    // The game's own time stamp in front of a line ("11/24/2026 11:37:36") is 19 characters.
+    private const int MaximumTimestampLength = 32;
 
     private static readonly object MessageLock = new object();
     private static long _lastSavedUnixMs;
@@ -176,9 +179,10 @@ internal static class WorldSavePatch
             return;
         }
 
-        bool reason = condition.StartsWith("Error saving world!", StringComparison.Ordinal) ||
-                      condition.StartsWith("World save (5/5) FAILED", StringComparison.Ordinal) ||
-                      condition.StartsWith("Cloud save to", StringComparison.Ordinal);
+        string line = WithoutGameTimestamp(condition);
+        bool reason = line.StartsWith("Error saving world!", StringComparison.Ordinal) ||
+                      line.StartsWith("World save (5/5) FAILED", StringComparison.Ordinal) ||
+                      line.StartsWith("Cloud save to", StringComparison.Ordinal);
         if (!reason)
         {
             return;
@@ -188,12 +192,28 @@ internal static class WorldSavePatch
         {
             // "Error saving world!" names the cause; it wins over the generic FAILED line.
             if (_saveMessage.Length == 0 ||
-                (condition.StartsWith("Error saving world!", StringComparison.Ordinal) &&
+                (line.StartsWith("Error saving world!", StringComparison.Ordinal) &&
                  !_saveMessage.StartsWith("Error saving world!", StringComparison.Ordinal)))
             {
-                _saveMessage = Shorten(condition);
+                _saveMessage = Shorten(line);
             }
         }
+    }
+
+    // The game's ZLog writes its local time in front of every line ("11/24/2026 11:37:36: World save
+    // (5/5) FAILED ..."), so the line is read after that time stamp. Without this no reason was ever
+    // kept: every failed save reported stage "write" with an empty message. A line with no time stamp
+    // is read as it is.
+    internal static string WithoutGameTimestamp(string condition)
+    {
+        int end = condition.IndexOf(": ", StringComparison.Ordinal);
+        if (end > 0 && end <= MaximumTimestampLength &&
+            DateTime.TryParse(condition.Substring(0, end), CultureInfo.InvariantCulture, DateTimeStyles.None, out _))
+        {
+            return condition.Substring(end + 2);
+        }
+
+        return condition;
     }
 
     // Main thread, every frame.

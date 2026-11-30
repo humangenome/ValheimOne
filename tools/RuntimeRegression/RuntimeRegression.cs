@@ -1,6 +1,7 @@
 using System;
 using System.Collections;
 using System.Collections.Generic;
+using System.Globalization;
 using System.IO;
 using System.Linq;
 using System.Net;
@@ -2399,6 +2400,27 @@ public sealed class RuntimeRegression : BaseUnityPlugin
             Check(Harmony.GetPatchInfo(AccessTools.Method(typeof(SaveSystem), "EndSave"))?.Postfixes.Count > 0 &&
                   Harmony.GetPatchInfo(AccessTools.Method(typeof(ZNet), "SaveWorld", new[] { typeof(bool) })) == null,
                 "the save is followed at its end (SaveSystem.EndSave), no longer at its start (ZNet.SaveWorld)");
+            const string marker = "ValheimOne runtime check: the game's own log line";
+            string? stamped = null;
+            Application.LogCallback probe = (condition, _, _) =>
+            {
+                if (condition != null && condition.IndexOf(marker, StringComparison.Ordinal) >= 0) stamped = condition;
+            };
+            Application.logMessageReceivedThreaded += probe;
+            try
+            {
+                ZLog.Log(marker);
+            }
+            finally
+            {
+                Application.logMessageReceivedThreaded -= probe;
+            }
+
+            Check(stamped != null && WorldSavePatch.WithoutGameTimestamp(stamped).TrimEnd('\n') == marker,
+                "a line the game logs through ZLog is read after its time stamp (" + stamped + ")");
+            Check(WorldSavePatch.WithoutGameTimestamp("World save (5/5) FAILED. Total time [3ms]") == "World save (5/5) FAILED. Total time [3ms]" &&
+                  WorldSavePatch.WithoutGameTimestamp("Cloud save to chunks failed!") == "Cloud save to chunks failed!",
+                "a line with no time stamp is read as it is");
             long before = DateTimeOffset.UtcNow.ToUnixTimeMilliseconds();
             WorldSavePatch.OnWorldSaveStarted();
             Thread.Sleep(30);
@@ -2411,14 +2433,14 @@ public sealed class RuntimeRegression : BaseUnityPlugin
             WorldSavePatch.EndSavePostfix(false);
             WorldSavePatch.Pump();
             Check(failures.Count == 0, "a failed save waits for the game's reason before it is reported");
-            WorldSavePatch.OnLogMessage("World save (5/5) FAILED. Total time [3ms]", "", LogType.Error);
+            WorldSavePatch.OnLogMessage(GameLogLine("World save (5/5) FAILED. Total time [3ms]"), "", LogType.Error);
             WorldSavePatch.Pump();
             Check(failures.Count == 1 && failures[0].Stage == "write" && failures[0].Message == "World save (5/5) FAILED. Total time [3ms]" &&
                   WorldSavePatch.LastSaveFailedUnixMs >= before,
                 "a save the game could not write is reported as stage write with the game's line");
 
             WorldSavePatch.OnWorldSaveStarted();
-            WorldSavePatch.OnLogMessage("Error saving world! The disk is full  StackTrace: at ZNet.SaveWorldThread()", "", LogType.Error);
+            WorldSavePatch.OnLogMessage(GameLogLine("Error saving world! The disk is full  StackTrace: at ZNet.SaveWorldThread()"), "", LogType.Error);
             WorldSavePatch.EndSavePostfix(false);
             WorldSavePatch.Pump();
             Check(failures.Count == 2 && failures[1].Stage == "exception" && failures[1].Message == "Error saving world! The disk is full",
@@ -2619,7 +2641,7 @@ public sealed class RuntimeRegression : BaseUnityPlugin
 
             WorldSavePatch.OnWorldSaveStarted();
             long again = WorldSavePatch.StartSequence - 1L;
-            WorldSavePatch.OnLogMessage("World save (5/5) FAILED. Total time [3ms]", "", LogType.Error);
+            WorldSavePatch.OnLogMessage(GameLogLine("World save (5/5) FAILED. Total time [3ms]"), "", LogType.Error);
             WorldSavePatch.EndSavePostfix(false);
             WorldSavePatch.Pump();
             string failed = LiveMapHttpServer.WaitForSave(ConsoleSaveResult.Success(false), again, 1, out string failedOutcome);
@@ -2814,7 +2836,7 @@ public sealed class RuntimeRegression : BaseUnityPlugin
                 "a save that worked writes the summary beside the world (" + written + ")");
             DateTime afterGood = File.GetLastWriteTimeUtc(live);
             WorldSavePatch.OnWorldSaveStarted();
-            WorldSavePatch.OnLogMessage("Error saving world! regression check", "", LogType.Error);
+            WorldSavePatch.OnLogMessage(GameLogLine("Error saving world! regression check"), "", LogType.Error);
             WorldSavePatch.EndSavePostfix(false);
             WorldSavePatch.Pump();
             Thread.Sleep(1500);
@@ -2825,6 +2847,12 @@ public sealed class RuntimeRegression : BaseUnityPlugin
         {
             if (!had) remove.Invoke(zones, new object[] { "defeated_bonemass", true });
         }
+    }
+
+    // A line as the game's ZLog.LogError hands it to Unity's log: its local time, ": ", the text and a new line.
+    private static string GameLogLine(string text)
+    {
+        return DateTime.Now.ToString(CultureInfo.InvariantCulture) + ": " + text + "\n";
     }
 
     private static string WaitForFileChange(string path, DateTime before, int milliseconds)
