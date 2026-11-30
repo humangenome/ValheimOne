@@ -1,10 +1,9 @@
 name: Release
 
 # Packages a ValheimOne release the same way RELEASING.md does by hand, and
-# creates the GitHub release as a DRAFT with all three artifacts attached.
-#
-# Drafts are deliberate: nothing is ever published by CI. Publishing is a
-# release-day decision made by a human.
+# attaches the files to the DRAFT release made by hand as humangenome before
+# the tag. It refuses when there is no such draft; it never creates, edits or
+# publishes a release. Publishing is a release-day decision made by a human.
 #
 # Triggers:
 #   - pushing a `v*` tag       -> full run against that tag
@@ -39,6 +38,8 @@ concurrency:
 
 env:
   BEPINEX_VERSION: 5.4.2360
+  # The pack zip's sha256: the fleet pin and tools/package-release.sh's pin (the toolchain refuses any other).
+  BEPINEX_SHA256: 6bca77b1016acfe0ffaebb6534c84b12ae8d12e5a96abbf59ec6e4526204fc6f
   RELEASE_TAG: ${{ inputs.tag || github.ref_name }}
   DRY_RUN: ${{ github.event.inputs.dry_run || 'false' }}
 
@@ -107,6 +108,7 @@ jobs:
         uses: ./.github/actions/valheim-toolchain
         with:
           bepinex-version: ${{ env.BEPINEX_VERSION }}
+          bepinex-sha256: ${{ env.BEPINEX_SHA256 }}
           testserver: 'true'
 
       - name: Contract test
@@ -288,15 +290,18 @@ jobs:
           path: artifacts/release/ValheimOne-${{ steps.version.outputs.version }}-thunderstore.zip
           if-no-files-found: error
 
-      - name: Create or update the draft release
+      # The release page is made BY HAND, as a draft, as humangenome, before the tag (Security
+      # 2026-11-25/26/30). A tag never creates, edits or publishes a release here and never touches
+      # Latest: this step refuses unless exactly one release exists for the tag, it is a draft and
+      # humangenome made it, and then it only attaches the files built above. gh finds drafts through
+      # the release list (GitHub's look-up of a release by tag answers 404 for a draft).
+      - name: Attach the files to the hand-made draft release
         if: env.DRY_RUN != 'true'
         shell: bash
         env:
-          # The workflow's own token (Security 2026-11-25). A draft this step
-          # creates is authored github-actions[bot]; to keep humangenome as the
-          # author, make the draft by hand as humangenome before the tag, and
-          # this step only refreshes its assets (the branch below).
+          # The workflow's own token (Security 2026-11-25); this job may write contents, so it sees drafts.
           GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
           VERSION: ${{ steps.version.outputs.version }}
         run: |
           set -euo pipefail
@@ -309,42 +314,26 @@ jobs:
             "${out}/UnityDoorstop-4.6.0-source.zip"
           )
 
-          notes="${RUNNER_TEMP}/notes.md"
-          {
-            echo "> **Draft — release notes are hand-written before publishing.**"
-            echo "> Write what changed for users and any upgrade notes here."
-            echo "> \`CHANGELOG.md\` is the internal engineering log and is never pasted in."
-            echo
-            echo "## Install"
-            echo
-            echo "- \`ValheimOne-${VERSION}.zip\` — plugin only, for servers already running BepInEx 5.4.x."
-            echo "- \`ValheimOne-full-${VERSION}.zip\` — plugin plus the BepInEx pack, for a from-scratch install."
-            echo
-            echo "## Checksums"
-            echo
-            echo '```'
-            cat "${out}/SHA256SUMS-${VERSION}.txt"
-            echo '```'
-          } > "${notes}"
-
-          existing_draft="$(gh release view "${RELEASE_TAG}" --json isDraft --jq .isDraft 2>/dev/null || true)"
-
-          if [[ -z "${existing_draft}" ]]; then
-            gh release create "${RELEASE_TAG}" \
-              --draft \
-              --verify-tag \
-              --title "ValheimOne ${VERSION}" \
-              --notes-file "${notes}" \
-              "${assets[@]}"
-            echo "Created draft release ${RELEASE_TAG}"
-          elif [[ "${existing_draft}" == "true" ]]; then
-            # Never rewrite hand-written notes on an existing draft; refresh assets only.
-            gh release upload "${RELEASE_TAG}" "${assets[@]}" --clobber
-            echo "Refreshed assets on existing draft release ${RELEASE_TAG}"
-          else
-            echo "::error::release ${RELEASE_TAG} already exists and is PUBLISHED; refusing to modify it"
+          rels="$(gh api "repos/${REPO}/releases?per_page=100" --paginate \
+            | jq -s --arg t "${RELEASE_TAG}" 'add // [] | map(select(.tag_name == $t))')"
+          n="$(jq 'length' <<<"${rels}")"
+          if [[ "${n}" -ne 1 ]]; then
+            echo "::error::expected exactly one release for ${RELEASE_TAG} (a draft made by hand as humangenome first), found ${n}; this workflow never makes one"
             exit 1
           fi
+          if [[ "$(jq -r '.[0].draft' <<<"${rels}")" != "true" ]]; then
+            echo "::error::the release for ${RELEASE_TAG} is already published; a tag here only ever meets a hand-made draft"
+            exit 1
+          fi
+          author="$(jq -r '.[0].author.login // ""' <<<"${rels}" | tr '[:upper:]' '[:lower:]')"
+          if [[ "${author}" != "humangenome" ]]; then
+            echo "::error::the draft for ${RELEASE_TAG} is authored '${author}', expected humangenome: make it by hand as humangenome"
+            exit 1
+          fi
+
+          # The hand-written notes on the draft stay as they are; only the files are attached.
+          gh release upload "${RELEASE_TAG}" "${assets[@]}" --clobber
+          echo "Attached the files to the hand-made draft ${RELEASE_TAG} (release $(jq -r '.[0].id' <<<"${rels}"))"
 
       - name: Verify the release is a draft with all its assets
         if: env.DRY_RUN != 'true'

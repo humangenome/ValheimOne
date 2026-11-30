@@ -1,8 +1,8 @@
 # Releasing ValheimOne
 
-The release flow is: **version → reference config → build → contract test → package → record provenance → smoke → tag → CI-verified GitHub release draft.**
+The release flow is: **version → reference config → build → contract test → package → record provenance → smoke → draft release by hand → tag → CI-verified files on that draft.**
 
-Pushing a `v*` tag runs the **Release** workflow (`.github/workflows/release.yml`). It re-runs the version and contract gates, rebuilds and packages on a GitHub runner, and requires those artifacts to match the hashes recorded from the developer machine before it creates a GitHub release **as a draft**. CI never publishes a release; publishing is always a human decision.
+Pushing a `v*` tag runs the **Release** workflow (`.github/workflows/release.yml`). It re-runs the version and contract gates, rebuilds and packages on a GitHub runner, and requires those artifacts to match the hashes recorded from the developer machine before it attaches them to the **draft** release made by hand as humangenome before the tag. CI never creates, edits or publishes a release; publishing is always a human decision.
 
 Steps 1–8 are the local release checklist. The workflow repeats the automatable checks in step 9; the local contract-pass record and provenance row must both be committed before tagging.
 
@@ -149,7 +149,15 @@ VALHEIMONE_PLUGIN_ZIP="$PWD/artifacts/release/ValheimOne-<version>.zip" tools/ru
 
 It requires the ZIP's DLL to match the tested build and boots that extracted DLL with both affected features enabled.
 
-## 8. Tag
+## 8. Draft release, then the tag
+
+Make the draft by hand, as humangenome, before the tag. The Release workflow refuses without it:
+
+```bash
+gh release create v<version> --draft --title "ValheimOne <version>" --notes-file <hand-written notes>
+```
+
+Then tag:
 
 ```bash
 git tag v<version>
@@ -160,17 +168,11 @@ Pushing the tag starts the Release workflow. Watch it: `gh run watch $(gh run li
 
 ## 9. CI verification and GitHub release draft
 
-The Release workflow creates it. It re-runs the version assert, checks that a local `CONTRACT PASS` was recorded for this version, rebuilds, packages, proves the zips are byte-identical across two packaging runs, and compares the fresh DLL and both zips byte-for-byte with `tools/release/provenance.tsv`. **CI refuses to release a version with no provenance row, a pre-pin `reproducible=no` row, or a recorded commit, SDK, or Valheim build ID that differs from the runner's checkout and toolchain.** It then verifies the artifact layout and checksums and:
+The Release workflow fills the hand-made draft. It re-runs the version assert, checks that a local `CONTRACT PASS` was recorded for this version, rebuilds, packages, proves the zips are byte-identical across two packaging runs, and compares the fresh DLL and both zips byte-for-byte with `tools/release/provenance.tsv`. **CI refuses to release a version with no provenance row, a pre-pin `reproducible=no` row, or a recorded commit, SDK, or Valheim build ID that differs from the runner's checkout and toolchain.** It then verifies the artifact layout and checksums and:
 
-- creates the release as a **draft** with all three artifacts and a placeholder body, or
-- if a draft already exists for the tag, refreshes its assets and leaves the body alone, or
-- refuses to touch the release at all if it is already published.
-
-Then replace the placeholder body with hand-written user-facing notes:
-
-```bash
-gh release edit v<version> --notes-file <hand-written notes>
-```
+- refuses unless exactly one release exists for the tag, it is a draft, and humangenome made it;
+- attaches both zips, the checksum manifest and the UnityDoorstop source archive to that draft, and leaves its hand-written notes alone;
+- never creates, edits or publishes a release, and never touches Latest.
 
 Release notes are hand-written for users (what changed, upgrade notes, config additions); `CHANGELOG.md` is the internal engineering log, not a paste source.
 
@@ -180,14 +182,14 @@ To build and check artifacts without touching any release, dispatch a dry run:
 gh workflow run Release --field tag=v<version> --field dry_run=true
 ```
 
-Manual fallback, if the workflow is unavailable:
+Manual fallback, if the workflow is unavailable, on the hand-made draft:
 
 ```bash
-gh release create v<version> --draft --title "ValheimOne <version>" \
-  --notes-file <hand-written notes> \
+gh release upload v<version> \
   artifacts/release/ValheimOne-<version>.zip \
   artifacts/release/ValheimOne-full-<version>.zip \
-  artifacts/release/SHA256SUMS-<version>.txt
+  artifacts/release/SHA256SUMS-<version>.txt \
+  artifacts/release/UnityDoorstop-4.6.0-source.zip
 ```
 
 ## 10. Nexus distribution

@@ -14,6 +14,8 @@ concurrency:
 
 env:
   BEPINEX_VERSION: 5.4.2360
+  # The pack zip's sha256: the fleet pin and tools/package-release.sh's pin (the toolchain refuses any other).
+  BEPINEX_SHA256: 6bca77b1016acfe0ffaebb6534c84b12ae8d12e5a96abbf59ec6e4526204fc6f
 
 jobs:
   build:
@@ -29,6 +31,7 @@ jobs:
         uses: ./.github/actions/valheim-toolchain
         with:
           bepinex-version: ${{ env.BEPINEX_VERSION }}
+          bepinex-sha256: ${{ env.BEPINEX_SHA256 }}
           testserver: 'true'
 
       - name: Assert version consistency
