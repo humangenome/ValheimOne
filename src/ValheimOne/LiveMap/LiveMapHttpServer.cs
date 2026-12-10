@@ -1377,6 +1377,8 @@ internal sealed class LiveMapHttpServer
             Stream output = response.OutputStream;
             long pingCursor = MapPingPatch.LatestCursor;
             var pendingPings = new List<MapPingSnapshot>(16);
+            // A ping's label is the sender's name: the public map shows it only when names are shown there, like /api/players.
+            bool showPingNames = viewLevel != ViewLevel.Public || _publicShowPlayerNames;
             bool sendChat = viewLevel != ViewLevel.Public;
             long chatCursor = sendChat ? MapPingPatch.LatestChatCursor : 0L;
             var pendingChats = new List<MapChatSnapshot>(32);
@@ -1460,7 +1462,7 @@ internal sealed class LiveMapHttpServer
                 pingCursor = MapPingPatch.CopyAfter(pingCursor, pendingPings);
                 for (int index = 0; index < pendingPings.Count; index++)
                 {
-                    WriteEventStreamEvent(output, "ping", BuildPingJson(pendingPings[index]));
+                    WriteEventStreamEvent(output, "ping", BuildPingJson(pendingPings[index], showPingNames));
                     sentEvent = true;
                 }
 
@@ -3258,13 +3260,13 @@ internal sealed class LiveMapHttpServer
         return true;
     }
 
-    private static string BuildPingJson(MapPingSnapshot ping)
+    private static string BuildPingJson(MapPingSnapshot ping, bool showName)
     {
         var json = new StringBuilder(96);
         json.Append('{');
         json.Append("\"x\":").Append(JsonWriter.Number(ping.X));
         json.Append(",\"z\":").Append(JsonWriter.Number(ping.Z));
-        json.Append(",\"label\":").Append(JsonWriter.Quote(ping.Label));
+        json.Append(",\"label\":").Append(JsonWriter.Quote(showName ? ping.Label : string.Empty));
         json.Append(",\"unixMs\":").Append(
             ping.UnixMs.ToString(CultureInfo.InvariantCulture));
         json.Append('}');

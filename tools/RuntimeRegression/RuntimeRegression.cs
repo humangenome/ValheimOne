@@ -3521,6 +3521,77 @@ public sealed class RuntimeRegression : BaseUnityPlugin
         }
     }
 
+    // 0.13.33: a map ping's label is the name of who sent it. With names hidden on the public map (PublicShowPlayerNames
+    // off) the public map gets the ping with an empty label, like /api/players; the shared link and the admin view keep
+    // the name. The ping is the game's own ping message (sent here from the admin view's /api/ping under a made-up name),
+    // which the map records the same way as a player's. It opens event streams of its own, so it runs last.
+    private void CheckLivePingNames(string root, string token)
+    {
+        object? server = RunningHttpServer();
+        string shareToken = server == null ? "" : AccessTools.Property(server.GetType(), "ShareToken").GetValue(server, null) as string ?? "";
+        if (server == null || shareToken.Length == 0 || token.Length == 0)
+        {
+            LiveResult(false, "ping names: the running map and its admin and share tokens are readable");
+            return;
+        }
+
+        const string sender = "Regression Pinger";
+        FieldInfo publicViewField = AccessTools.Field(server.GetType(), "_publicView");
+        FieldInfo publicNamesField = AccessTools.Field(server.GetType(), "_publicShowPlayerNames");
+        bool publicViewBefore = (bool)publicViewField.GetValue(server);
+        bool publicNamesBefore = (bool)publicNamesField.GetValue(server);
+        var adminStream = new StreamCapture();
+        var sharedStream = new StreamCapture();
+        var publicStream = new StreamCapture();
+        bool Opened(StreamCapture stream) => stream.Text.StartsWith("retry:", StringComparison.Ordinal);
+        string PingIn(StreamCapture stream)
+        {
+            var match = System.Text.RegularExpressions.Regex.Match(stream.Text, "event: ping\ndata: (\\{[^\\n]*\\})");
+            return match.Success ? match.Groups[1].Value : "";
+        }
+
+        try
+        {
+            // the regression map is token-locked; for this check a token-free call is the public map, with names hidden
+            publicViewField.SetValue(server, true);
+            publicNamesField.SetValue(server, false);
+            adminStream.Start(root, token);
+            sharedStream.Start(root, shareToken);
+            publicStream.Start(root, "");
+            DateTime openUntil = DateTime.UtcNow.AddSeconds(10);
+            while (DateTime.UtcNow < openUntil && !(Opened(adminStream) && Opened(sharedStream) && Opened(publicStream))) Thread.Sleep(100);
+            HttpSend(root, token, "POST", "/api/ping", "{\"x\":40,\"z\":-30,\"label\":\"" + sender + "\"}", null, 5000, out int pingCode);
+            DateTime until = DateTime.UtcNow.AddSeconds(15);
+            while (DateTime.UtcNow < until && !(PingIn(adminStream).Length > 0 && PingIn(sharedStream).Length > 0 && PingIn(publicStream).Length > 0))
+            {
+                Thread.Sleep(200);
+            }
+
+            adminStream.Stop();
+            sharedStream.Stop();
+            publicStream.Stop();
+            string adminPing = PingIn(adminStream), sharedPing = PingIn(sharedStream), publicPing = PingIn(publicStream);
+            LiveResult(Opened(adminStream) && Opened(sharedStream) && Opened(publicStream) && pingCode == 200 &&
+                       adminPing.Contains("\"label\":\"" + sender + "\"") && sharedPing.Contains("\"label\":\"" + sender + "\"") &&
+                       publicPing.Contains("\"label\":\"\"") && publicStream.Text.IndexOf(sender, StringComparison.Ordinal) < 0,
+                "ping names: with names hidden on the public map a ping reaches it with an empty label, and the shared link and the admin view " +
+                "keep the sender's name (ping " + pingCode + "; admin " + adminPing + "; shared " + sharedPing + "; public " + publicPing +
+                adminStream.Error + sharedStream.Error + publicStream.Error + ")");
+        }
+        catch (Exception exception)
+        {
+            LiveResult(false, "ping names: " + exception.GetType().Name + ": " + exception.Message);
+        }
+        finally
+        {
+            publicViewField.SetValue(server, publicViewBefore);
+            publicNamesField.SetValue(server, publicNamesBefore);
+            adminStream.Stop();
+            sharedStream.Stop();
+            publicStream.Stop();
+        }
+    }
+
     // Runs work on the main thread at the start of the next frame and waits for it; an exception there comes back here.
     private bool OnMainThread(Action work, int timeoutMs)
     {
@@ -4306,6 +4377,8 @@ public sealed class RuntimeRegression : BaseUnityPlugin
 
             // last: it opens streams of its own, after the slot checks above have let every slot go
             CheckLiveSharedNames(root, token);
+            // after it, for the same reason (one public stream each; the public map has two)
+            CheckLivePingNames(root, token);
         }
         catch (Exception exception)
         {
