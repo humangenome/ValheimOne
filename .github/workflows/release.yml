@@ -94,6 +94,9 @@ jobs:
       - name: Fog world-coordinate regression
         run: node tools/ci/test-fog-geometry.cjs
 
+      - name: A map page stops asking once its link has run out
+        run: node tools/ci/test-map-link-lapse.cjs
+
       - name: Resolve version
         id: version
         shell: bash

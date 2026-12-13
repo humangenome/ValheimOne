@@ -17488,8 +17488,31 @@
         eventSourceRetryDelay = Math.min(eventSourceRetryDelay * 2, SSE_RETRY_MAX_MS);
         eventSourceRetryTimer = window.setTimeout(function () {
             eventSourceRetryTimer = 0;
-            connectEventStream();
+            retryEventStream();
         }, delay);
+    }
+
+    // After "Lost connection to the server. Reload the page." every other read has stopped, and only the live
+    // feed keeps trying, because a server that restarts comes back at the same address. A map link that has run
+    // out or was turned off never does: every read of it is refused. So ask for the status first, and stop for
+    // good when that is refused. An event stream can't tell the two apart, it only says "error".
+    async function retryEventStream() {
+        if (pollCircuitOpen && !destroyed) {
+            try {
+                await fetchJson("/api/status");
+            } catch (error) {
+                if (!linkIsRefused(error)) {
+                    scheduleEventStreamRetry();
+                }
+                return;
+            }
+        }
+        connectEventStream();
+    }
+
+    function linkIsRefused(error) {
+        return Boolean(error) &&
+            (error.status === 401 || error.status === 403 || error.status === 404);
     }
 
     function disconnectEventStream(source) {
