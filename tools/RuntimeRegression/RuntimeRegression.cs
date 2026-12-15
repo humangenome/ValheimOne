@@ -1057,9 +1057,40 @@ public sealed class RuntimeRegression : BaseUnityPlugin
         var server = (LiveMapHttpServer)FormatterServices.GetUninitializedObject(typeof(LiveMapHttpServer));
         void SetField(string name, object? value) =>
             AccessTools.Field(typeof(LiveMapHttpServer), name).SetValue(server, value);
-        var holder = new TcpListener(outside, 0);
-        holder.Start();
-        int port = ((IPEndPoint)holder.LocalEndpoint).Port;
+        // The port must be free on every address and on 127.0.0.1 before the holder takes it on the outside address.
+        // Picked only on the outside address, it could still be in use on 127.0.0.1 straight after another suite on
+        // this machine (11/25, 11/30), and the map's fallback then had nowhere to bind: a red that was not the map's.
+        TcpListener? holder = null;
+        int port = 0;
+        for (int attempt = 0; attempt < 10 && holder == null; attempt++)
+        {
+            TcpListener? candidate = null;
+            try
+            {
+                var everyAddress = new TcpListener(IPAddress.Any, 0);
+                everyAddress.Start();
+                int candidatePort = ((IPEndPoint)everyAddress.LocalEndpoint).Port;
+                everyAddress.Stop();
+                candidate = new TcpListener(outside, candidatePort);
+                candidate.Start();
+                var loopbackProbe = new TcpListener(IPAddress.Loopback, candidatePort);
+                loopbackProbe.Start();
+                loopbackProbe.Stop();
+                holder = candidate;
+                port = candidatePort;
+            }
+            catch (SocketException)
+            {
+                candidate?.Stop();
+            }
+        }
+
+        Check(holder != null, "fallback retry: a port free on every address and on 127.0.0.1 is held on " + outside + " only (10 tries)");
+        if (holder == null)
+        {
+            return;
+        }
+
         SetField("_port", port);
         SetField("_bindIp", string.Empty);
         SetField("_config", AccessTools.Field(behaviourType, "_config").GetValue(behaviour));
@@ -1081,8 +1112,11 @@ public sealed class RuntimeRegression : BaseUnityPlugin
         try
         {
             server.Start();
-            Check(server.IsRunning && server.OnLoopbackFallback && Answers(IPAddress.Loopback),
-                "fallback retry: with the port taken on another address, the map listens on 127.0.0.1 only (the Windows case)");
+            bool running = server.IsRunning, onFallback = server.OnLoopbackFallback, answers = Answers(IPAddress.Loopback);
+            Check(running && onFallback && answers,
+                "fallback retry: with the port taken on another address, the map listens on 127.0.0.1 only (the Windows case)" +
+                (running && onFallback && answers ? string.Empty :
+                    " [running=" + running + " on 127.0.0.1 fallback=" + onFallback + " answers on 127.0.0.1=" + answers + " port=" + port + "]"));
             float retry = LiveMapHttpServer.BindRetrySeconds;
             server.RetryBindIfDue(100f);
             server.RetryBindIfDue(100f + retry + 1f);
