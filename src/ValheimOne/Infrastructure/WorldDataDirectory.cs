@@ -122,6 +122,11 @@ internal static class WorldDataDirectory
     }
 
     // The same folder name the map cache uses for a world (letters, digits, '-', '_', '.'; at most 80 characters).
+    // The name never ends in a dot and is never one of Windows' device names (0.13.33). A world named "Stone Keep."
+    // got the folder "Stone_Keep.": the game's own runtime made it, but ordinary Windows tools drop a trailing dot
+    // from a path, so a file manager, backup or copy of the server folder could not open it. A folder
+    // named CON, NUL, COM1 and the like (with or without an extension) is a device, not a folder, to those tools.
+    // Trailing dots become '_' and a device name gets a leading '_'; every other name keeps the folder it had.
     public static string SanitizeWorldName(string worldName)
     {
         worldName ??= string.Empty;
@@ -140,7 +145,46 @@ internal static class WorldDataDirectory
         }
 
         string result = sanitized.ToString().Trim();
-        return string.IsNullOrEmpty(result) || result == "." || result == ".." ? "world" : result;
+        if (string.IsNullOrEmpty(result) || result == "." || result == "..")
+        {
+            return "world";
+        }
+
+        if (IsWindowsDeviceName(result))
+        {
+            result = "_" + result.Substring(0, Math.Min(result.Length, 79));
+        }
+
+        int end = result.Length;
+        while (end > 0 && result[end - 1] == '.')
+        {
+            end--;
+        }
+
+        return end == result.Length ? result : result.Substring(0, end) + new string('_', result.Length - end);
+    }
+
+    private static readonly string[] WindowsDeviceNames =
+    {
+        "CON", "PRN", "AUX", "NUL",
+        "COM0", "COM1", "COM2", "COM3", "COM4", "COM5", "COM6", "COM7", "COM8", "COM9",
+        "LPT0", "LPT1", "LPT2", "LPT3", "LPT4", "LPT5", "LPT6", "LPT7", "LPT8", "LPT9",
+    };
+
+    // Windows reads the part before the first dot: "nul" and "Nul.old" are both the NUL device.
+    private static bool IsWindowsDeviceName(string name)
+    {
+        int dot = name.IndexOf('.');
+        string stem = dot < 0 ? name : name.Substring(0, dot);
+        foreach (string device in WindowsDeviceNames)
+        {
+            if (string.Equals(stem, device, StringComparison.OrdinalIgnoreCase))
+            {
+                return true;
+            }
+        }
+
+        return false;
     }
 
     // Copies the old shared files into a staging folder and moves the finished folder into place, so a crash halfway

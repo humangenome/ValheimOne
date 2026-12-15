@@ -1764,9 +1764,27 @@ public sealed class RuntimeRegression : BaseUnityPlugin
               WorldDataDirectory.ReadWorldName(new[] { "valheim_server", "-WORLD", "" }) == "Dedicated" &&
               WorldDataDirectory.ReadWorldName(new string[0]) == "Dedicated",
             "the world name comes from -world as the game reads it, else the game's own Dedicated");
-        Check(WorldDataDirectory.SanitizeWorldName("../..") == ".._.." && WorldDataDirectory.SanitizeWorldName("") == "world" &&
-              WorldDataDirectory.SanitizeWorldName("a/b\\c:d") == "a_b_c_d",
+        Check(WorldDataDirectory.SanitizeWorldName("../..") == "..___" && WorldDataDirectory.SanitizeWorldName("") == "world" &&
+              WorldDataDirectory.SanitizeWorldName("a/b\\c:d") == "a_b_c_d" && WorldDataDirectory.SanitizeWorldName("..") == "world",
             "a world name cannot leave the worlds folder");
+
+        // 0.13.33: a folder Windows' ordinary tools can open (a trailing dot is dropped by them, CON/NUL are devices).
+        Check(WorldDataDirectory.SanitizeWorldName("Stone Keep.") == "Stone_Keep_" &&
+              WorldDataDirectory.SanitizeWorldName("Saga...") == "Saga___" && WorldDataDirectory.SanitizeWorldName("...") == "___" &&
+              WorldDataDirectory.SanitizeWorldName(new string('a', 79) + "..") == new string('a', 79) + "_",
+            "a world name ending in a dot gets a folder that does not end in one");
+        Check(WorldDataDirectory.SanitizeWorldName("CON") == "_CON" && WorldDataDirectory.SanitizeWorldName("nul") == "_nul" &&
+              WorldDataDirectory.SanitizeWorldName("Com1.old") == "_Com1.old" && WorldDataDirectory.SanitizeWorldName("lpt9.") == "_lpt9_" &&
+              WorldDataDirectory.SanitizeWorldName("CON." + new string('x', 90)) == "_CON." + new string('x', 75) &&
+              WorldDataDirectory.SanitizeWorldName("aux" + new string('.', 80)).Length == 80,
+            "a Windows device name (CON, NUL, COM1, LPT9, with or without an extension) gets a leading '_'");
+        Check(WorldDataDirectory.SanitizeWorldName("Saga One") == "Saga_One" && WorldDataDirectory.SanitizeWorldName("Midgard.v2") == "Midgard.v2" &&
+              WorldDataDirectory.SanitizeWorldName("Console") == "Console" && WorldDataDirectory.SanitizeWorldName("COM10") == "COM10" &&
+              WorldDataDirectory.SanitizeWorldName(".hidden") == ".hidden",
+            "every other world keeps the folder it had (no world's data moves)");
+        string dotted = WorldDataDirectory.Resolve(root, "Stone Keep.", null);
+        Check(dotted == Path.Combine(root, "worlds", "Stone_Keep_") && Directory.Exists(dotted),
+            "a world named with a trailing dot keeps its pins and activity in worlds/Stone_Keep_");
 
         // The running plugin on the regression world.
         string world = WorldDataDirectory.SanitizeWorldName(WorldDataDirectory.ReadWorldName(Environment.GetCommandLineArgs()));
