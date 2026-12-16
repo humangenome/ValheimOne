@@ -17,8 +17,6 @@ Include:
 - ValheimOne version (`vo doctor`, or the plugin banner in the BepInEx log) and Valheim dedicated-server build
 - Whether the issue is currently being exploited
 
-We aim to acknowledge reports within 72 hours and provide a triage update within 7 days.
-
 ## Scope
 
 In scope:
