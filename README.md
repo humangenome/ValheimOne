@@ -37,7 +37,7 @@ The map draws the whole world from the server seed and updates in real time. Pla
 
 ![ValheimOne Live Map, admin view](docs/screenshots/live-map-20261016.png)
 
-Turn on the heatmap to see where everyone has been over the last day or week, open the timelapse to scrub through explored fog and base growth, or open the Sagas leaderboard for playtime, deaths and distance travelled.
+Turn on the heatmap to see where everyone has been over the last day or week, open the timelapse to scrub through explored fog and base growth, or open the leaderboard for playtime, deaths and distance traveled.
 
 ### 🔗 Share the map with your players
 
@@ -155,7 +155,7 @@ Everything lives in one file: `BepInEx/config/valheimone.cfg`. Start the server 
 | `[LiveMap]` | The map, console, sharing and fog | Off |
 | `[Network]` | The higher [send limit](#less-lag) | On |
 | `[Server]` | Player limit, Enforce Mod, settings sent to players | On, with Valheim's limit of 10 |
-| `[ActivityLog]` | Player activity for the map's Sagas panel, kept 30 days | On |
+| `[ActivityLog]` | Player activity for the map's Server events panel, kept 30 days | On |
 | `[Discord]` | Discord alerts | Off |
 | `[Query]` | Shows up in server lists ([reference](docs/query.md)) | Off |
 | 26 gameplay sections | [Each module and what it needs](docs/gameplay-modules.md) | Off |
