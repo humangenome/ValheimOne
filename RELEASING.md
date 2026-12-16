@@ -210,7 +210,7 @@ Before calling a release complete:
 
 ## 11. Thunderstore distribution
 
-The [Thunderstore package](https://thunderstore.io/package/HumanGenome/ValheimOne/) carries the Thunderstore build of the release: the same sources compiled with `-p:ValheimOneHostingCredit=false`, which leaves the sidebar footer link out of the live map page (`VALHEIMONE_NO_HOSTING_CREDIT`; `src/ValheimOne/LiveMap/tools/pack-web.sh` embeds a copy of `index.html` without the footer for that build). Nothing else differs from the GitHub DLL. Build it with:
+The [Thunderstore package](https://thunderstore.io/c/valheim/p/HumanGenome/ValheimOne/) carries the Thunderstore build of the release: the same sources compiled with `-p:ValheimOneHostingCredit=false`, which leaves the sidebar footer link out of the live map page (`VALHEIMONE_NO_HOSTING_CREDIT`; `src/ValheimOne/LiveMap/tools/pack-web.sh` embeds a copy of `index.html` without the footer for that build). Nothing else differs from the GitHub DLL. Build it with:
 
 ```bash
 tools/package-thunderstore.sh

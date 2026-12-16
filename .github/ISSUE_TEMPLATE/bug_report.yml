@@ -6,7 +6,7 @@ labels:
 body:
   - type: markdown
     attributes:
-      value: Thanks for taking the time to report a ValheimOne bug.
+      value: Questions about a server you rent go to your host.
   - type: textarea
     id: what-happened
     attributes:
@@ -25,7 +25,7 @@ body:
     id: valheim-version
     attributes:
       label: Valheim version
-      placeholder: e.g. 0.221.12
+      placeholder: e.g. 1.0.32
     validations:
       required: true
   - type: input
@@ -39,7 +39,8 @@ body:
     id: valheimone-version
     attributes:
       label: ValheimOne version
-      placeholder: e.g. 0.10.0
+      description: Type `vo doctor` in the browser console, or look for `ValheimOne v` in BepInEx/LogOutput.log.
+      placeholder: e.g. 0.13.32
     validations:
       required: true
   - type: textarea

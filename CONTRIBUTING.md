@@ -1,29 +1,25 @@
 # Contributing to ValheimOne
 
-Thanks for helping build ValheimOne. Please discuss large features in an issue before investing in a long implementation.
+Bugs: [open an issue](https://github.com/HumanGenome/ValheimOne/issues/new/choose). For a large feature, open an issue first so we can agree on it before you build it.
 
-## Development basics
+## Build
 
-Install the exact .NET SDK pinned in `global.json`; `./build.sh` refuses any other resolved SDK.
+[Build it yourself](docs/verifying.md#build-it-yourself) has every step. `./build.sh` refuses any .NET SDK other than the one in `global.json`. Keep the build free of warnings and errors.
 
-1. Target the Valheim build named by `SupportedGameVersion` in `src/ValheimOne/Networking/VersionInfo.cs`, BepInExPack_Valheim 5.4.2351 and `net472`. Vanilla members whose shape differs between game builds go through `GameCompat` (newest shape first, older shape second) so one build runs on both.
-2. Keep features isolated behind `IFeatureModule` and default every feature section to `Enabled = false`.
-3. Declare typed keys and client/server classification through `FeatureRegistry`.
-4. Run `./build.sh` and keep the build free of warnings and errors before submitting a change. If you can run a local dedicated server, `tools/contract-test.sh` and `tools/runtime-regression.sh` are described in [RELEASING.md](RELEASING.md).
-5. Update `README.md` and `CHANGELOG.md` when behavior or operator-facing configuration changes.
+## Code
 
-## Development tools
+1. Target the Valheim version named by `SupportedGameVersion` in `src/ValheimOne/Networking/VersionInfo.cs`, the BepInEx pack version in `tools/package-release.sh` and `net472`. Vanilla members whose shape differs between game builds go through `GameCompat` (newest shape first, older shape second) so one build runs on both.
+2. Keep each feature behind `IFeatureModule`, and make its section `Enabled = false` by default. Only `[Server]`, `[ActivityLog]` and `[Network]` are on by default.
+3. Declare typed keys and who the module runs for (server, synced or client) through `FeatureRegistry`.
+4. Prefer small, stable Harmony hooks, handle missing game APIs, and log something a server owner can act on.
+5. Update `README.md`, `docs/` and `CHANGELOG.md` when a setting or what players see changes.
 
-`tools/timelapse-demo-seed.py` generates synthetic `.vof` frames for World Timelapse UI development and demos. Use an isolated test directory and never point it at production data. The tool labels the files on disk and embeds `DEMO` in every frame's season field, but the current web UI does not display that field; visibly caption every resulting screenshot or video as synthetic demo data.
+`tools/timelapse-demo-seed.py` makes up timelapse frames for working on the timelapse screen. Use an empty test folder, and say in the caption of any picture that the data is made up.
 
-## Verify before you patch
+## Before you patch a game method
 
-Check every target member's existence and runtime visibility against the original Valheim game assembly before writing a patch. Use a verified public API where one exists and cached reflection for vanilla-private members. Prefer prefixes and postfixes: the host player-cap rewrites in `ServerHostModule` and the send-queue read in `NetworkModule` are the only transpilers, and a new one needs its reason in the pull request. Install patches at startup and keep their behavior behind runtime `Enabled` guards so synchronized configuration can hot-enable features safely.
+Check that the method or field exists, and is visible at run time, in the original Valheim assembly and not only in the publicized copy. Use a public API where there is one, and cached reflection for private members. Prefer prefixes and postfixes: the player-cap rewrites in `ServerHostModule` and the send-queue read in `NetworkModule` are the only transpilers, and a new one needs its reason in the pull request. Install patches at startup and check `Enabled` at run time, so a synced setting can turn a feature on without a restart.
 
-## Clean-room requirement
+## No ValheimPlus code
 
-ValheimOne is an original implementation. Do not copy, adapt, or consult ValheimPlus source code while contributing. Behavioral compatibility may be implemented from independently written specifications and observed game behavior. Respect the licenses of every dependency and reference.
-
-## Style
-
-Prefer small, stable Harmony hooks. Handle missing game APIs defensively, keep server operators informed through actionable logs, and document whether a setting is server-authoritative, synced (client-required), or client-only.
+ValheimOne is written from scratch. Don't copy, adapt or look at ValheimPlus source code while you work on it. You can match how a feature behaves from your own notes or from playing the game. Respect the licence of every dependency.
