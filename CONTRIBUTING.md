@@ -22,4 +22,4 @@ Check that the method or field exists, and is visible at run time, in the origin
 
 ## No ValheimPlus code
 
-ValheimOne is written from scratch. Don't copy, adapt or look at ValheimPlus source code while you work on it. You can match how a feature behaves from your own notes or from playing the game. Respect the licence of every dependency.
+ValheimOne is written from scratch. Don't copy, adapt or look at ValheimPlus source code while you work on it. You can match how a feature behaves from your own notes or from playing the game. Respect the license of every dependency.

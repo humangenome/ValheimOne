@@ -53,7 +53,7 @@ Click any dungeon entrance for a top-down map of its rooms, with live players dr
 
 ### 📖 Item and recipe search
 
-Search and filter every item and recipe: weight, stack size, tiers, damage, armour, full recipes with station requirements, what drops it and what it's used to make. Jump from an ingredient to everything that needs it.
+Search and filter every item and recipe: weight, stack size, tiers, damage, armor, full recipes with station requirements, what drops it and what it's used to make. Jump from an ingredient to everything that needs it.
 
 ![ValheimOne Codex of Items](docs/screenshots/valheimone-codex-20260909-r3.png)
 
