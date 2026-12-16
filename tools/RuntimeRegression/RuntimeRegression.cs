@@ -4333,10 +4333,10 @@ public sealed class RuntimeRegression : BaseUnityPlugin
     }
 
     // Page headers: every answer the map's HTTP server gives says X-Content-Type-Options: nosniff and carries a
-    // Content-Security-Policy. The map page gets its own (default-src 'none', then only what the page uses), every other
-    // answer the resource policy. One answer of each kind: the page for the owner, the shared link and no token, the
-    // embed fragment, each asset type (plain, gzipped and not modified), data, pictures, the live feed, refusals, a
-    // missing route and a write route.
+    // Content-Security-Policy. The map page gets its own (default-src 'none', then only what the page uses; the owner's
+    // page also refuses every frame), every other answer the resource policy. One answer of each kind: the page for the
+    // owner, the shared link and no token, the embed fragment, each asset type (plain, gzipped and not modified), data,
+    // pictures, the live feed, refusals, a missing route and a write route.
     private void CheckLivePageHeaders(string root, string token)
     {
         const string pagePolicy = "default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; " +
@@ -4362,8 +4362,11 @@ public sealed class RuntimeRegression : BaseUnityPlugin
         string shareToken = server == null ? "" : AccessTools.Property(server.GetType(), "ShareToken").GetValue(server, null) as string ?? "";
         LiveResult(shareToken.Length > 0 && token.Length > 0, "page headers: the running map's admin and share tokens are readable");
 
+        // the owner's page carries the Console and the Codex: no other site may frame it (CSP frame-ancestors, and
+        // X-Frame-Options for browsers without it); the shared and public pages and every other answer send neither
         int pageCode = HeaderProbe(root, token, "GET", "/", null, false, out WebHeaderCollection pageHeaders, out string pageType);
-        PageHeaderResult("the map page for the owner", pageCode, pageType, pageHeaders, pageCode == 200 && pageType.StartsWith("text/html", StringComparison.Ordinal), pagePolicy);
+        PageHeaderResult("the map page for the owner", pageCode, pageType, pageHeaders, pageCode == 200 && pageType.StartsWith("text/html", StringComparison.Ordinal),
+            pagePolicy + "; frame-ancestors 'none'", "DENY");
         int sharedCode = HeaderProbe(root, shareToken, "GET", "/", null, false, out WebHeaderCollection sharedHeaders, out string sharedType);
         PageHeaderResult("the map page for the shared link", sharedCode, sharedType, sharedHeaders, sharedCode == 200 && sharedType.StartsWith("text/html", StringComparison.Ordinal), pagePolicy);
         // without a token the page is the public map when the public view is on, else a refusal
@@ -4404,14 +4407,18 @@ public sealed class RuntimeRegression : BaseUnityPlugin
         }
     }
 
-    private void PageHeaderResult(string name, int code, string type, WebHeaderCollection headers, bool answered, string policy)
+    private void PageHeaderResult(string name, int code, string type, WebHeaderCollection headers, bool answered, string policy, string frameOptions = "(none)")
     {
         string noSniff = headers["X-Content-Type-Options"] ?? "(none)";
         string csp = headers["Content-Security-Policy"] ?? "(none)";
-        LiveResult(answered && noSniff == "nosniff" && csp == policy,
+        string frames = headers["X-Frame-Options"] ?? "(none)";
+        bool right = noSniff == "nosniff" && csp == policy && frames == frameOptions;
+        LiveResult(answered && right,
             "page headers: " + name + " (HTTP " + code + ", " + (type.Length > 0 ? type : "no type") + ") says nosniff and carries " +
-            (policy.StartsWith("default-src 'none'; script-src", StringComparison.Ordinal) ? "the page policy" : "the resource policy") +
-            (noSniff == "nosniff" && csp == policy ? "" : " (X-Content-Type-Options: " + noSniff + "; Content-Security-Policy: " + csp + ")"));
+            (policy.EndsWith("frame-ancestors 'none'", StringComparison.Ordinal) ? "the owner page policy" :
+                policy.StartsWith("default-src 'none'; script-src", StringComparison.Ordinal) ? "the page policy" : "the resource policy") +
+            (frameOptions == "(none)" ? ", no X-Frame-Options" : ", X-Frame-Options " + frameOptions) +
+            (right ? "" : " (X-Content-Type-Options: " + noSniff + "; Content-Security-Policy: " + csp + "; X-Frame-Options: " + frames + ")"));
     }
 
     // One request; the answer's code, headers and type. A live feed is closed as soon as its headers are in.
