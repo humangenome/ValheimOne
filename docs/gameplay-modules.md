@@ -64,7 +64,7 @@ Loot is rolled in the game of the player standing near the tree, rock, creature 
 
 This covers `[CraftFromChest]`, `[StationAutomation]` and `[CookingStation]`.
 
-- `Range` is how far away a chest can be, up to 50 metres.
+- `Range` is how far away a chest can be, up to 50 meters.
 - A chest someone has open is skipped.
 - Private chests stay private. Chests inside a ward you can't use are skipped too. `IgnoreWardedChests = true` in `[CraftFromChest]` and `[StationAutomation]` turns the ward check off.
 - `[StationAutomation]` and `[CookingStation]` need each refill you want turned on, for example `SmelterAutoFuel = true`. They work while a player with ValheimOne is near the station.
