@@ -890,6 +890,10 @@ internal sealed class LiveMapHttpServer
     internal const string ContentTypeOptionsHeader = "X-Content-Type-Options";
     internal const string ContentTypeOptionsValue = "nosniff";
     internal const string ContentSecurityPolicyHeader = "Content-Security-Policy";
+    internal const string FrameOptionsHeader = "X-Frame-Options";
+    internal const string FrameOptionsValue = "DENY";
+    // Added to the owner's page policy only (with X-Frame-Options: DENY for browsers without frame-ancestors).
+    internal const string OwnerFramePolicy = "; frame-ancestors 'none'";
 
     // Everything that is not the map page (data, scripts, styles, pictures, fonts, the live feed and the embed
     // fragment). As a sub-resource this policy does nothing; opened by itself as a page, nothing in it can load or run.
@@ -910,7 +914,8 @@ internal sealed class LiveMapHttpServer
     //   connect-src 'self': the map's own fetch calls and its live feed.
     //   form-action 'none': the chat and console forms are handled by the page's script, never sent by the browser.
     //   base-uri    'none': the page sets no <base>.
-    // Frames, objects, media, workers and manifests stay 'none' through default-src.
+    // Frames, objects, media, workers and manifests stay 'none' through default-src. Who may frame the page is not
+    // set here: the owner's page adds frame-ancestors 'none' (ServeIndex), the shared and public pages may be framed.
     internal static string BuildPagePolicy(string html)
     {
         var scriptSources = new StringBuilder("'self'");
@@ -949,7 +954,16 @@ internal sealed class LiveMapHttpServer
         }
         html = html.Replace("{{TOKEN_QUERY}}", tokenQuery);
         html = html.Replace("{{TOKEN_VALUE}}", HtmlAttributeEncode(token));
-        response.Headers[ContentSecurityPolicyHeader] = BuildPagePolicy(html);
+        string policy = BuildPagePolicy(html);
+        if (viewLevel == ViewLevel.Admin)
+        {
+            // The owner's page carries the Console and the Codex: no other site may put it in a frame. The shared and
+            // public pages may still be framed.
+            policy += OwnerFramePolicy;
+            response.Headers[FrameOptionsHeader] = FrameOptionsValue;
+        }
+
+        response.Headers[ContentSecurityPolicyHeader] = policy;
         WriteBytes(
             response,
             HttpStatusCode.OK,
