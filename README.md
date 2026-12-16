@@ -100,10 +100,10 @@ The [Steam setup guide](https://steamcommunity.com/sharedfiles/filedetails/?id=3
 You need a Valheim dedicated server with the [BepInEx pack for Valheim](https://thunderstore.io/c/valheim/p/denikson/BepInExPack_Valheim/).
 
 1. Download the current [GitHub release](https://github.com/HumanGenome/ValheimOne/releases/latest). Use the plugin-only ZIP if BepInEx is installed, or the full ZIP for a fresh setup.
-2. Stop the server and extract the ZIP into its main folder, so the mod sits at `BepInEx/plugins/ValheimOne.dll`. When you update, keep your own `BepInEx/config/valheimone.cfg`. On Linux, start the server with the full ZIP's `start_server_bepinex.sh` and your usual server arguments.
-3. Start the server once so it writes the config file, then stop it. In the `[LiveMap]` section of `BepInEx/config/valheimone.cfg`, set `Enabled = true`, pick a long `AccessToken` of your own, and set `PublicView = false` for now. The live map is off until you do this.
+2. Stop the server and extract the ZIP into its main folder, so the mod sits at `BepInEx/plugins/ValheimOne.dll`. When you update, replace only `ValheimOne.dll`: the ZIP also holds a default `BepInEx/config/valheimone.cfg` that would overwrite your settings. On Linux, put your server name, port, world and password in the last line of the full ZIP's `start_server_bepinex.sh`, then start the server with that script.
+3. Open `BepInEx/config/valheimone.cfg`. In the `[LiveMap]` section, set `Enabled = true`, pick a long `AccessToken` of your own, and set `PublicView = false` for now (it starts on, and lets anyone who has the address see the public map). The live map is off until you do this.
 4. Start the server and wait for the world to load. On your own network, open `http://your-server-ip:8790/?token=YOUR_ADMIN_TOKEN` with your own IP and token (the map uses TCP port `8790`). Over the internet, put it behind an HTTPS reverse proxy. Behind a proxy, set `RelayKey` in `[LiveMap]` to a long random value and have the proxy send it in an `X-Relay-Key` header. The map then answers only requests that carry it, or that come from the server itself.
-5. To type commands in the browser, set `ConsoleEnabled = true` in `[LiveMap]`. To show ships, carts and portals, set `EntityLayer = true`. To share the map, set a separate `ShareToken` or turn on `PublicView` (a link with no token), then pick the fog and public layers. Keep your admin token to yourself.
+5. To type commands in the browser, set `ConsoleEnabled = true` in `[LiveMap]`. To show ships, carts, portals, tombstones, wards and beds, set `EntityLayer = true`. To share the map, set a separate `ShareToken` and give players the same address with that token, or turn on `PublicView` (a link with no token). Then pick the fog and public layers. Keep your admin token to yourself.
 
 ```text
 Valheim Dedicated Server/
@@ -134,21 +134,21 @@ Valheim/
 └── valheim.exe
 ```
 
-- **Already running BepInEx:** use the plugin-only ZIP instead. It holds only `BepInEx/plugins/ValheimOne.dll`.
-- **Mod manager profile:** install [ValheimOne from Thunderstore](https://thunderstore.io/c/valheim/p/HumanGenome/ValheimOne/) in r2modman or Thunderstore Mod Manager and start the game from the manager. If its search doesn't show it yet, use Import local mod with the plugin-only ZIP. A profile and the game folder are separate installs.
+- **Already running BepInEx:** use the plugin-only ZIP instead. It holds the mod and its settings file, without BepInEx.
+- **Mod manager profile:** install [ValheimOne from Thunderstore](https://thunderstore.io/c/valheim/p/HumanGenome/ValheimOne/) in r2modman or Thunderstore Mod Manager and start the game from the manager. A profile and the game folder are separate installs.
 - **Linux and Steam Deck:** set the Steam launch option `./start_game_bepinex.sh %command%`.
 - **Check it:** `BepInEx/LogOutput.log` shows `Sent VO_Hello to server` and `Server config applied` after you join. The server log shows `is modded: handshake ok` or `is vanilla: no VO_Hello received within 15s` for each player.
 - **Versions:** keep the server and every PC on the same minor version, 0.13.x with 0.13.x. After a Valheim patch, check the releases page before you play.
 - **Enforce Mod:** `EnforceMod = true` in `[Server]` kicks players on the normal game and on console. Leave it `false` on a mixed or crossplay server.
 - **Remove it:** delete `BepInEx/plugins/ValheimOne.dll` and `BepInEx/config/valheimone.cfg`. To turn every mod off, rename `winhttp.dll`.
 
-To build from source, run `./build.sh`. [RELEASING.md](RELEASING.md) covers packaging.
+To build from source, see [Build it yourself](docs/verifying.md#build-it-yourself).
 
 ---
 
 ## Settings
 
-Everything lives in one file: `BepInEx/config/valheimone.cfg`. Start the server once to generate it, then turn on the sections you want. Saving the file applies most changes live, without a restart. Keep your file when you update.
+Everything lives in one file: `BepInEx/config/valheimone.cfg`. It comes with the ZIP, and the server writes a new one if it's missing. Turn on the sections you want. Saving the file applies most changes live, without a restart. `PublicView` needs a restart, so turning a public map off takes effect at the next start. Keep your file when you update.
 
 | Section | What it does | Default |
 |---|---|---|
@@ -172,7 +172,7 @@ MegingjordBuff = 200
 
 ### Fog and Shared map layers
 
-All of these live in `[LiveMap]`. Set `FogMode = trails` or `explored` to record the fog you want to display. The default fog is a translucent tint over the full terrain.
+All of these live in `[LiveMap]`. Fog is off until you set `FogMode`. `trails` uncovers where players have walked, and `explored` adds what they shared through cartography tables. The fog is a light tint over the full terrain unless you turn on one of the solid covers below.
 
 `FogHideUnexplored = true` gives the Public view a solid cover and hides unexplored region names and spawn and trader markers. Public viewers can't turn it off. Check the public link before you share it.
 
