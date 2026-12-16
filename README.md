@@ -97,7 +97,7 @@ The [Steam setup guide](https://steamcommunity.com/sharedfiles/filedetails/?id=3
 
 ### Install on your server
 
-You need a Valheim dedicated server with the [BepInEx pack for Valheim](https://thunderstore.io/c/valheim/p/denikson/BepInExPack_Valheim/).
+You need a Valheim dedicated server. ValheimOne runs on the [BepInEx pack for Valheim](https://thunderstore.io/c/valheim/p/denikson/BepInExPack_Valheim/), and the full ZIP includes it.
 
 1. Download the current [GitHub release](https://github.com/HumanGenome/ValheimOne/releases/latest). Use the plugin-only ZIP if BepInEx is installed, or the full ZIP for a fresh setup.
 2. Stop the server and extract the ZIP into its main folder, so the mod sits at `BepInEx/plugins/ValheimOne.dll`. When you update, replace only `ValheimOne.dll`: the ZIP also holds a default `BepInEx/config/valheimone.cfg` that would overwrite your settings. On Linux, put your server name, port, world and password in the last line of the full ZIP's `start_server_bepinex.sh`, then start the server with that script.
