@@ -1,19 +1,25 @@
-# Server query endpoint
+# API reference
 
-`GET /api/status` on the LiveMap HTTP port (default `8790`) is the machine query surface for hosting panels and monitoring tools. It is a cheap, cache-free JSON snapshot served directly from memory.
+For hosting panels, monitoring tools and scripts. The JSON API is on the live map's port (`8790` unless you changed it) and works when `[LiveMap]` is on. The [server list query](#a2s-query-responder) (A2S) has its own port and works without the map.
 
+## GET /api/status
+
+```bash
+curl "http://your-server-ip:8790/api/status"
 ```
-curl http://<server-ip>:8790/api/status
-```
+
+A shortened answer:
 
 ```json
 {
-  "serverName": "MyWorld",
+  "serverName": "My server",
   "worldName": "MyWorld",
+  "pluginVersion": "0.13.32",
   "day": 12,
   "uptimeSeconds": 13320,
   "timeOfDay": 0.42,
   "players": 3,
+  "maxPlayers": 10,
   "view": "public",
   "console": false,
   "map": {
@@ -29,7 +35,7 @@ curl http://<server-ip>:8790/api/status
 
 | Field | Meaning |
 |---|---|
-| `serverName` / `worldName` | World identity. |
+| `serverName` / `worldName` | The server's name and the world's name. |
 | `joinCode` | Current PlayFab crossplay join code. Admin view only; absent from shared/public responses and when no code is available. Treat this value as a server-access credential. |
 | `seed` / `seedName` | The world seed: `seedName` is the text the world was created with (what a seed-map site asks for) and `seed` is the game's numeric hash of it (the same values the map writes to its cache `meta.json`). Admin view only, like `joinCode`: absent from shared and public responses, including the token-free `StatusPublic` answer, because a seed shows where every boss altar, dungeon and ore field is. |
 | `day` | Current in-game day number. |
@@ -37,7 +43,8 @@ curl http://<server-ip>:8790/api/status
 | `timeOfDay` | 0..1 fraction of the current day. |
 | `lastSavedUnixMs` | When the last world save that worked ended (the game's own "World save (5/5) done"); 0 before the first one. |
 | `lastSaveFailedUnixMs` | When the last world save failed, 0 when none failed since the start. Admin view only. |
-| `players` | Players visible at the caller's view level (public callers only see players sharing their position unless names/positions are public). |
+| `players` | Players online. The shared and public views count only players who share their position in the game, unless `RespectInGameVisibility = false`. |
+| `maxPlayers` | The player limit in force: `[Server] MaxPlayers`, or Valheim's 10. |
 | `pluginVersion` | The ValheimOne version the server is running. |
 | `view` | `admin`, `shared`, or `public`: which view level answered the request. |
 | `console` | `true` only for admin-token requests when the web console is enabled. |
@@ -52,12 +59,12 @@ curl http://<server-ip>:8790/api/status
 
 ## GET /api/catalog
 
-`GET /api/catalog` returns the startup-built Codex of Items payload to every view tier, including tokenless callers when `PublicView = false`. It contains no world, player, seed, position, or ZDO data. The server reuses `catalog.json` from the LiveMap sidecar directory when its game, mod, and schema versions match.
+`GET /api/catalog` returns the Codex, every item and recipe, to every view tier, including tokenless callers when `PublicView = false`. It contains no world, player, seed, position, or ZDO data. The server reuses `catalog.json` from the LiveMap sidecar directory when its game, mod, and schema versions match.
 
 ```json
 {
-  "version": { "game": "1.0.7", "mod": "0.13.3", "schema": 1 },
-  "generatedUtc": "2026-07-22T12:00:00.000Z",
+  "version": { "game": "1.0.31", "mod": "0.13.32", "schema": 1 },
+  "generatedUtc": "2026-12-01T12:00:00.000Z",
   "items": [
     {
       "token": "SwordIron",
@@ -114,18 +121,22 @@ With a non-empty `AccessToken`, the same port serves admin actions; console-spec
 
 | Endpoint | Method | Purpose |
 |---|---|---|
-| `/api/activity` | GET `?cursor=N` | Admin/shared only; public `404`. The activity feed: `{enabled,bootUnixMs,cursor,events:[{id,unixMs,type,data}]}`, the newest 100 after `cursor`. Ids start again at every server start, so a reader keeps its cursor only while `bootUnixMs` is unchanged. Types: `server.start`, `server.stop`, `player.join`, `player.leave`, `player.death`, `raid.start` / `raid.end` (`{name,event}`: the raid's words and the game's event name), `boss.defeated` (`{name,key,firstTime}`, on every kill, also repeats, and for an admin's `setkey defeated_...`), `world.save` (`{durationMs}`, at the save's end), `world.save_failed` (`{stage,message}`: `write` when the game could not write the files, `exception` when the save threw; `message` is the game's own line, up to 160 characters), `day.change`, `admin.command`, `admin.action`. The same entries arrive as `activity` events on `/api/events`. |
+| `/api/players` | GET | The players online: `{players:[...],unixMs,snapshotAgeMs}`, plus `"stale":true` when the newest snapshot is older than three snapshot intervals (a snapshot every `PlayerUpdateSeconds`, every 30 s while nobody is on). Every view gets `name` (empty on the public map unless `PublicShowPlayerNames = true`) and `x`, `y`, `z` (metres; `y` is height). Admin and shared views also get `id` (the player's game session, new each time their game starts; the key for `/api/trail`), `biome`, `speedMps`, `headingDeg` (direction of travel from movement, kept while standing still), `facingDeg` (the way the body faces, from the rotation the player's game sends; 0 = +z, 90 = +x, one decimal; absent when the server has no player object for the player), `sessionStartUnixMs`, `distanceTodayM`, `health`, `maxHealth`, `dead`, `pvp`, `inBed` and `inDungeon` (`{id,label}`, while inside one). The admin view also gets `platformId`: the player's account as the game's admin and ban lists write it (`Steam_<SteamID64>`, or the crossplay platform's own form such as `Xbox_...`), the same when the player rejoins or the server restarts, `""` when the connection gives none; never on the shared or public view. With `RespectInGameVisibility = true` the shared and public views list only players who share their position in game. The same answer arrives as `players` events on `/api/events`. |
+| `/api/activity` | GET `?cursor=N` | Admin/shared only; public `404`. The activity feed: `{enabled,bootUnixMs,cursor,events:[{id,unixMs,type,data}]}`, the newest 100 after `cursor`. Ids start again at every server start, so a reader keeps its cursor only while `bootUnixMs` is unchanged. Types: `server.start`, `server.stop`, `player.join`, `player.leave`, `player.death`, `raid.start` / `raid.end` (`{name,event}`: the raid's words and the game's event name), `boss.defeated` (`{name,key,firstTime}`, on every kill, also repeats, and for an admin's `setkey defeated_...`), `world.save` (`{durationMs}`, at the save's end), `world.save_failed` (`{stage,message}`: `write` when the game could not write the files, `exception` when the save threw; `message` is the game's own line, up to 160 characters), `day.change`, `admin.command`, `admin.action`. The same entries arrive as `activity` events on `/api/events`. The shared view gets no `admin.command` or `admin.action` entries (they name the operator) and no `steamId` on `player.join`; its `cursor` still moves past them. |
 | `/api/events` | GET (SSE) | Server-Sent-Events stream. Map-view auth rules apply. Named events include `players`, change-detected `status`, new `chat` messages for admin/shared views, and incremental `log` batches for console-authorized admin tokens only. Sends `retry: 5000`. Open streams are capped per view: 6 Admin, 3 Shared, 2 Public. A view over its cap gets `409` and the map keeps polling. |
 | `/api/chat` | GET | Admin/shared only; public returns `404`. Returns the current 32-message ring buffer oldest-first as `{"chats":[{"sequence":1,"x":0,"z":0,"playerName":"...","text":"...","shout":false,"unixMs":1720000000000}]}`. Player chat follows `MirrorChat`; server-originated shouts remain available when mirroring is off. |
-| `/api/heatmap` | GET `?window=24h|7d` | Admin/shared only; public returns `404`. Returns the aggregate activity grid used by the default-off Activity Heatmap layer. |
+| `/api/webpins` | GET; POST `{"x","z","icon","label","author"}`; PATCH and DELETE `/api/webpins/{id}` | Web pins: `{revision,sharedEditing,pins:[{id,x,z,icon,label,author,checked,createdUnixMs,updatedUnixMs,own}]}`. Admin view reads and changes every pin and is the only view that gets `author`. The shared view reads them and, with `SharedPinEditing = true`, adds pins and changes or deletes only the ones made with the same `X-Pin-Editor` header: a random key of exactly 32 lowercase hex characters the client makes once and keeps (the server stores only its SHA-256, in `webpins-editors.json`); `own` is `true` on those pins. A pin made without a key, from the admin view, or before 0.13.32, changes from the admin view only. Public: `403` unless `PublicWebPins = true`, then read only. Writes are limited to 5 a second per address. |
+| `/api/heatmap` | GET `?window=24h` or `?window=7d` | Admin/shared only; public returns `404`. Returns the aggregate activity grid used by the default-off Activity Heatmap layer. |
 | `/api/timelapse` | GET | Admin/shared only by default; public returns `404` unless `PublicTimelapse = true`. Returns the frame index, disk usage, capture interval, and active retention bounds. |
 | `/api/timelapse/frame` | GET `?t=<unix-ms>` | Uses the same access rules as the timelapse index. Returns one aggregate history frame with explored fog, bases, movement, world day and boss progression, plus portal, bed, and ward positions when captured. |
 | `/api/leaderboard` | GET | Admin/shared only; public returns `404`. Returns per-wipe playtime, deaths, and distance traveled for up to 50 display names; no platform identifiers are exposed. |
 | `/api/dungeons` | GET | Admin/shared only; public returns `404`. Returns discovered dungeon entrances with generation and interior state, room counts, and live-player counts. |
-| `/api/dungeons/{id}` | GET | Admin/shared only; public returns `404`. Returns one dungeon's generated room layout and live players inside for the View Interior schematic; unknown IDs return `404`. |
+| `/api/dungeons/{id}` | GET | Admin/shared only; public returns `404`. Returns one dungeon's generated room layout and live players inside for the dungeon map; unknown IDs return `404`. |
 | `/api/entities` | GET | Admin and shared views + `EntityLayer = true` only (public `404`). Ships, carts, portals, tombstones, wards, beds and creatures (refreshed every 30 s, creatures every 10 s, while a map asks for them; per-kind caps from 150 to 500 with a `truncated` flag) plus the active raid `event` object. The scan reads the world once for every tracked kind together, at most 2 ms of each frame. |
 
-Admins also get an `"event"` raid object (`{name,x,z,radius,elapsed,duration}` or `null`) on `/api/status` regardless of `EntityLayer`.
+Admin and shared views also get an `"event"` raid object (`{name,x,z,radius,elapsed,duration}` or `null`) on `/api/status` regardless of `EntityLayer`.
+
+The map page uses more endpoints than these, such as `/api/pois`, `/api/regions`, `/api/pins`, `/api/trail` and `/tiles/`. They aren't described here.
 
 Notes:
 
@@ -152,18 +163,18 @@ PublicPlayerNames = false
 | `QueryPort` | `0` | UDP listen port. `0` selects the game port plus 4; port changes hot-reload and restart the listener. |
 | `PublicPlayerNames` | `false` | Returns real player names from A2S_PLAYER when enabled; otherwise returns generic `Player N` slots. |
 
-A2S `max_players` reports the effective gameplay cap: `[Server] MaxPlayers` when set, otherwise Valheim's default of 10. (`[Query] MaxPlayers` is deprecated; an existing value in the config file is still honored as a reporting fallback for this release when `[Server] MaxPlayers` is unset.)
+A2S `max_players` reports the effective gameplay cap: `[Server] MaxPlayers` when set, otherwise Valheim's default of 10. (`[Query] MaxPlayers` is deprecated. A value still in the config file is reported only when `[Server] MaxPlayers` is unset.)
 
 The automatic port is the Valheim game port plus 4. Vanilla non-crossplay Valheim already answers Steam queries on the game port plus 1, so the separate default avoids colliding with that listener. Open the selected port for inbound UDP traffic.
 
 ### Responses
 
-- **A2S_INFO** reports the live server name; world name as the map; folder `valheim`; game `Valheim`; live peer count; configured maximum players; dedicated server type `d`; environment byte reporting the host OS (`l` Linux, `w` Windows); password flag; game version (for example, `1.0.7`); game port; keywords `valheimone,vo=<version>`; and 64-bit game ID `892970`.
+- **A2S_INFO** reports the live server name; world name as the map; folder `valheim`; game `Valheim`; live peer count; configured maximum players; dedicated server type `d`; environment byte reporting the host OS (`l` Linux, `w` Windows); password flag; game version (for example, `1.0.31`); game port; keywords `valheimone,vo=<version>`; and 64-bit game ID `892970`.
 - **A2S_PLAYER** reports connected player slots. With `PublicPlayerNames = false`, names are returned as generic `Player N` labels, matching the Live Map's privacy stance; set it to `true` to return live player names.
 
 Both A2S_INFO and A2S_PLAYER use the standard S2C_CHALLENGE flow: the responder issues a challenge for the requesting client, the client repeats the request with that challenge, and the challenge expires after 30 seconds. Wrong challenges are re-challenged; malformed and oversized (over 1400 bytes) packets are dropped without throwing.
 
-The responder uses one background thread and serves an immutable status snapshot refreshed on the main thread every 2 seconds. If the UDP port cannot be bound, it logs one warning and retries every 30 seconds.
+The responder uses one background thread and serves an immutable status snapshot refreshed on the main thread every 2 seconds, or every 30 while nobody is on. If the UDP port cannot be bound, it logs one warning and retries every 30 seconds. A socket that stops working while the server runs is let go and opened again the same way.
 
 With `python-a2s`:
 
@@ -172,7 +183,8 @@ python -m pip install python-a2s
 ```
 
 ```python
-import a2s; a2s.info(("ip", port))
+import a2s
+print(a2s.info(("your-server-ip", 2460)))  # game port 2456 plus 4
 ```
 
 ## World save summary
@@ -180,7 +192,7 @@ import a2s; a2s.info(("ip", port))
 After every world save that works, a dedicated server writes `<world>.valheimone.json` in `worlds_local`, next to the world's `.db` (older worlds) or its folder (Valheim 1.0 worlds). It is written to `<world>.valheimone.json.tmp` and then renamed, so a copy of the folder never holds half a file. A failed save writes nothing.
 
 ```json
-{"worldName":"Dedicated","seedName":"AbCdEfGhIj","day":412,"bossesDefeated":["defeated_eikthyr","defeated_gdking"],"playersSinceLastSave":["Astrid","Bjorn"],"savedUnixMs":1762300000000,"pluginVersion":"0.13.29","gameVersion":"1.0.21"}
+{"worldName":"Dedicated","seedName":"AbCdEfGhIj","day":412,"bossesDefeated":["defeated_eikthyr","defeated_gdking"],"playersSinceLastSave":["Astrid","Bjorn"],"savedUnixMs":1762300000000,"pluginVersion":"0.13.32","gameVersion":"1.0.31"}
 ```
 
 | Field | Meaning |
