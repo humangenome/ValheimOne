@@ -47,7 +47,7 @@ public sealed class NetworkModule : IFeatureModule
     // Server Devcommands (JereKuusela) puts a void prefix and a postfix on SendZDOs for its ghost mode: on a
     // player's own game they hide the local player while the world is sent and put it back after; on a dedicated
     // server there is no local player and both return at once. Neither can skip SendZDOs, change its result or
-    // touch the queue read, so they leave the send limit alone. 22 of the 44 stand-downs on 10/20 were only this.
+    // touch the queue read, so they leave the send limit alone. Half of the stand-downs measured were only this.
     public const string ServerDevcommandsGuid = "server_devcommands";
 
     public const int VanillaQueueLimit = 10240;

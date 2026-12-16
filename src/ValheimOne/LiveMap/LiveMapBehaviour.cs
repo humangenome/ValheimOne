@@ -305,7 +305,7 @@ internal sealed class LiveMapBehaviour : MonoBehaviour
 
         // Everything below runs once. A vanilla member that does not resolve on this
         // game build used to throw out of Update every frame (thousands of log lines a
-        // minute, fleet-wide, after Valheim 1.0); now it is reported once, the live map
+        // minute, after Valheim 1.0); now it is reported once, the live map
         // marks itself unavailable, and nothing else in the plugin is affected.
         try
         {
@@ -337,8 +337,8 @@ internal sealed class LiveMapBehaviour : MonoBehaviour
         return string.Join(", ", missing.ToArray());
     }
 
-    // Until 0.13.32 the map waited for the game without a word, so a server whose start was broken by another mod (ticket
-    // 769814: the map on, its port never opened) left nothing in the log to say why. Now, once, after WaitingLogSeconds.
+    // Until 0.13.32 the map waited for the game without a word, so a server whose start was broken by another mod (the
+    // map on, its port never opened) left nothing in the log to say why. Now, once, after WaitingLogSeconds.
     internal static bool ShouldLogWaiting(float waitingSince, float now, bool alreadyLogged) =>
         !alreadyLogged && waitingSince >= 0f && now - waitingSince >= WaitingLogSeconds;
 

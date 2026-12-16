@@ -1326,7 +1326,7 @@ public sealed class RuntimeRegression : BaseUnityPlugin
     }
 
     // The map says once what it still waits for when the game has not let it start after WaitingLogSeconds (0.13.32;
-    // ticket 769814: a server whose start another mod broke had the map on, its port never opened and nothing in the log).
+    // before, a server whose start another mod broke had the map on, its port never opened and nothing in the log).
     private void TestMapWaitingLine()
     {
         Type behaviourType = typeof(ValheimOnePlugin).Assembly.GetType("ValheimOne.LiveMap.LiveMapBehaviour", true)!;
