@@ -4332,6 +4332,140 @@ public sealed class RuntimeRegression : BaseUnityPlugin
         Check(Harmony.GetPatchInfo(AccessTools.Method(typeof(PlayFabManager), "OnLoginFailure"))?.Prefixes.Count > 0, "the login failure handler is patched on the dedicated server");
     }
 
+    // Page headers: every answer the map's HTTP server gives says X-Content-Type-Options: nosniff and carries a
+    // Content-Security-Policy. The map page gets its own (default-src 'none', then only what the page uses), every other
+    // answer the resource policy. One answer of each kind: the page for the owner, the shared link and no token, the
+    // embed fragment, each asset type (plain, gzipped and not modified), data, pictures, the live feed, refusals, a
+    // missing route and a write route.
+    private void CheckLivePageHeaders(string root, string token)
+    {
+        const string pagePolicy = "default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; " +
+                                  "font-src 'self'; connect-src 'self'; form-action 'none'; base-uri 'none'";
+        const string resourcePolicy = "default-src 'none'; sandbox";
+        // read through reflection, so this check also runs (and fails) against a build without them
+        string resourceConstant = AccessTools.Field(typeof(LiveMapHttpServer), "ResourcePolicy")?.GetValue(null) as string ?? "(none)";
+        LiveResult(resourceConstant == resourcePolicy, "page headers: the resource policy is '" + resourceConstant + "'");
+        MethodInfo? builder = AccessTools.Method(typeof(LiveMapHttpServer), "BuildPagePolicy", new[] { typeof(string) });
+        string Build(string html) => builder?.Invoke(null, new object[] { html }) as string ?? "(no page policy builder)";
+
+        // the policy's script list: an inline block is allowed by the SHA-256 of its text as the browser reads it
+        // (CRLF and a lone CR read as LF), each block once; a script with a src adds nothing
+        string built = Build("<p></p><script>window.a=1;</script><script src=\"/assets/app.js\"></script>" +
+                             "<SCRIPT type=\"text/javascript\">\r\nwindow.b=2;\r</SCRIPT ><script>window.a=1;</script>");
+        LiveResult(built == pagePolicy.Replace("script-src 'self';",
+                       "script-src 'self' 'sha256-pTDr/aZMZ2wIdZZPWJ65jdoRkuAFFEfh4AOhmOzypnU=' 'sha256-s8MNeoju+IQ6L78ThPr540JsY0s3a2STAFJzWW3QuoQ=';"),
+            "page headers: an inline script is allowed by its own hash, once, CRLF read as LF (" + built + ")");
+        LiveResult(Build("<script src=\"/assets/leaflet.js\" defer></script><style>p{}</style>") == pagePolicy,
+            "page headers: a page with only scripts from the server and a style block gets the plain page policy");
+
+        object? server = RunningHttpServer();
+        string shareToken = server == null ? "" : AccessTools.Property(server.GetType(), "ShareToken").GetValue(server, null) as string ?? "";
+        LiveResult(shareToken.Length > 0 && token.Length > 0, "page headers: the running map's admin and share tokens are readable");
+
+        int pageCode = HeaderProbe(root, token, "GET", "/", null, false, out WebHeaderCollection pageHeaders, out string pageType);
+        PageHeaderResult("the map page for the owner", pageCode, pageType, pageHeaders, pageCode == 200 && pageType.StartsWith("text/html", StringComparison.Ordinal), pagePolicy);
+        int sharedCode = HeaderProbe(root, shareToken, "GET", "/", null, false, out WebHeaderCollection sharedHeaders, out string sharedType);
+        PageHeaderResult("the map page for the shared link", sharedCode, sharedType, sharedHeaders, sharedCode == 200 && sharedType.StartsWith("text/html", StringComparison.Ordinal), pagePolicy);
+        // without a token the page is the public map when the public view is on, else a refusal
+        int publicCode = HeaderProbe(root, "", "GET", "/", null, false, out WebHeaderCollection publicHeaders, out string publicType);
+        PageHeaderResult("the map address without a token", publicCode, publicType, publicHeaders, publicCode == 200 || publicCode == 401,
+            publicCode == 200 ? pagePolicy : resourcePolicy);
+
+        int scriptCode = HeaderProbe(root, token, "GET", "/assets/app.js", null, false, out WebHeaderCollection scriptHeaders, out string scriptType);
+        string etag = scriptHeaders["ETag"] ?? "";
+        var probes = new List<(string Name, string Path, string Token, string Method, Dictionary<string, string>? Headers, bool Stream, int[] Codes)>
+        {
+            ("the embed fragment", "/api/embed", token, "GET", null, false, new[] { 200 }),
+            ("the favicon", "/favicon.ico", token, "GET", null, false, new[] { 200 }),
+            ("a script, gzipped", "/assets/app.js", token, "GET", new Dictionary<string, string> { ["Accept-Encoding"] = "gzip" }, false, new[] { 200 }),
+            ("a script, not modified", "/assets/app.js", token, "GET", new Dictionary<string, string> { ["If-None-Match"] = etag }, false, new[] { 304 }),
+            ("a style sheet", "/assets/app.css", token, "GET", null, false, new[] { 200 }),
+            ("a picture asset", "/assets/icon-192.png", token, "GET", null, false, new[] { 200 }),
+            ("a font", "/assets/metamorphous-v22-latin-regular.woff2", token, "GET", null, false, new[] { 200 }),
+            ("a text asset", "/assets/OFL-Metamorphous.txt", token, "GET", null, false, new[] { 200 }),
+            ("a missing asset", "/assets/missing.js", token, "GET", null, false, new[] { 404 }),
+            ("the status", "/api/status", token, "GET", null, false, new[] { 200 }),
+            ("the item catalog, gzipped", "/api/catalog", token, "GET", new Dictionary<string, string> { ["Accept-Encoding"] = "gzip" }, false, new[] { 200 }),
+            // a picture not drawn yet answers 404: the headers count either way
+            ("a map tile", "/tiles/0/0-0.png", token, "GET", null, false, new[] { 200, 404 }),
+            ("the base picture", "/base.png", token, "GET", null, false, new[] { 200, 404 }),
+            ("the fog picture", "/fog.png", token, "GET", null, false, new[] { 200, 404 }),
+            ("the live feed", "/api/events", token, "GET", null, true, new[] { 200 }),
+            // the console always wants the owner's token, also while the public view is on
+            ("a refusal without a token", "/api/console/meta", "", "GET", null, false, new[] { 401 }),
+            ("a missing route", "/no-such-route", token, "GET", null, false, new[] { 404 }),
+            ("a write route", "/api/webpins/no-such-pin", token, "PATCH", null, false, new[] { 400, 403, 404, 503 }),
+        };
+        PageHeaderResult("a script", scriptCode, scriptType, scriptHeaders, scriptCode == 200 && etag.Length > 0, resourcePolicy);
+        foreach (var probe in probes)
+        {
+            int code = HeaderProbe(root, probe.Token, probe.Method, probe.Path, probe.Headers, probe.Stream, out WebHeaderCollection headers, out string type);
+            PageHeaderResult(probe.Name, code, type, headers, Array.IndexOf(probe.Codes, code) >= 0, resourcePolicy);
+        }
+    }
+
+    private void PageHeaderResult(string name, int code, string type, WebHeaderCollection headers, bool answered, string policy)
+    {
+        string noSniff = headers["X-Content-Type-Options"] ?? "(none)";
+        string csp = headers["Content-Security-Policy"] ?? "(none)";
+        LiveResult(answered && noSniff == "nosniff" && csp == policy,
+            "page headers: " + name + " (HTTP " + code + ", " + (type.Length > 0 ? type : "no type") + ") says nosniff and carries " +
+            (policy.StartsWith("default-src 'none'; script-src", StringComparison.Ordinal) ? "the page policy" : "the resource policy") +
+            (noSniff == "nosniff" && csp == policy ? "" : " (X-Content-Type-Options: " + noSniff + "; Content-Security-Policy: " + csp + ")"));
+    }
+
+    // One request; the answer's code, headers and type. A live feed is closed as soon as its headers are in.
+    private static int HeaderProbe(string root, string token, string method, string path, Dictionary<string, string>? headers, bool stream,
+        out WebHeaderCollection responseHeaders, out string contentType)
+    {
+        var request = (HttpWebRequest)WebRequest.Create(root + path);
+        request.Method = method;
+        if (token.Length > 0) request.Headers["X-LiveMap-Token"] = token;
+        if (headers != null)
+        {
+            foreach (KeyValuePair<string, string> header in headers) request.Headers[header.Key] = header.Value;
+        }
+
+        request.Timeout = 15000;
+        request.ReadWriteTimeout = 15000;
+        request.KeepAlive = false;
+        request.ServicePoint.ConnectionLimit = Math.Max(request.ServicePoint.ConnectionLimit, 16);
+        if (method != "GET")
+        {
+            byte[] bytes = System.Text.Encoding.UTF8.GetBytes("{}");
+            request.ContentType = "application/json";
+            request.ContentLength = bytes.Length;
+            using Stream body = request.GetRequestStream();
+            body.Write(bytes, 0, bytes.Length);
+        }
+
+        try
+        {
+            var response = (HttpWebResponse)request.GetResponse();
+            responseHeaders = response.Headers;
+            contentType = response.ContentType ?? "";
+            int code = (int)response.StatusCode;
+            if (stream)
+            {
+                request.Abort();
+            }
+            else
+            {
+                response.Close();
+            }
+
+            return code;
+        }
+        catch (WebException exception) when (exception.Response is HttpWebResponse refused)
+        {
+            responseHeaders = refused.Headers;
+            contentType = refused.ContentType ?? "";
+            int code = (int)refused.StatusCode;
+            refused.Close();
+            return code;
+        }
+    }
+
     private void LiveResult(bool ok, string name)
     {
         lock (_liveResults) _liveResults.Add((ok, name));
@@ -4384,6 +4518,7 @@ public sealed class RuntimeRegression : BaseUnityPlugin
             CheckLiveSummary();
             CheckLivePublicPinAuthor();
             CheckLivePlayerIdentity(root, token);
+            CheckLivePageHeaders(root, token);
 
             int publicTaken = FillSlots(slots, EventStreamView.Public);
             int sharedTaken = FillSlots(slots, EventStreamView.Shared);

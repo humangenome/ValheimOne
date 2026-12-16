@@ -3,7 +3,9 @@ using System.Collections.Generic;
 using System.Globalization;
 using System.IO;
 using System.Net;
+using System.Security.Cryptography;
 using System.Text;
+using System.Text.RegularExpressions;
 using System.Threading;
 using ValheimOne.ActivityLog;
 using ValheimOne.Infrastructure;
@@ -519,6 +521,10 @@ internal sealed class LiveMapHttpServer
         response.KeepAlive = false;
         try
         {
+            // Every answer, before anything else can answer: the browser takes it as the type it is sent with, and
+            // opened by itself as a page it can load and run nothing. The map page replaces the policy with its own.
+            response.Headers[ContentTypeOptionsHeader] = ContentTypeOptionsValue;
+            response.Headers[ContentSecurityPolicyHeader] = ResourcePolicy;
             HttpListenerRequest request = context.Request;
             // The relay key comes before every route, token and public setting: when it is set,
             // a request that is neither from this machine nor carrying the key gets nothing.
@@ -881,6 +887,53 @@ internal sealed class LiveMapHttpServer
         source = header == null ? "token" : "panel";
     }
 
+    internal const string ContentTypeOptionsHeader = "X-Content-Type-Options";
+    internal const string ContentTypeOptionsValue = "nosniff";
+    internal const string ContentSecurityPolicyHeader = "Content-Security-Policy";
+
+    // Everything that is not the map page (data, scripts, styles, pictures, fonts, the live feed and the embed
+    // fragment). As a sub-resource this policy does nothing; opened by itself as a page, nothing in it can load or run.
+    internal const string ResourcePolicy = "default-src 'none'; sandbox";
+
+    private static readonly Regex InlineScriptPattern = new Regex(
+        "<script\\b(?![^>]*\\bsrc\\s*=)[^>]*>(.*?)</script\\s*>",
+        RegexOptions.IgnoreCase | RegexOptions.Singleline | RegexOptions.CultureInvariant);
+
+    // The map page's policy: the browser loads nothing the page does not use.
+    //   script-src  'self': leaflet.js, icons.js and app.js from /assets/. An inline <script> block, if the page
+    //               ever has one, is allowed by its SHA-256, worked out from the page as it is sent.
+    //   style-src   'self' 'unsafe-inline': leaflet.css and app.css, the page's own <style> block (the font faces),
+    //               and the style attributes in the marker markup the map builds.
+    //   img-src     'self' data:: tiles, the base and fog pictures, icons and the favicon; Leaflet points an
+    //               aborted or removed tile at a one-pixel data: GIF.
+    //   font-src    'self': the fonts in /assets/.
+    //   connect-src 'self': the map's own fetch calls and its live feed.
+    //   form-action 'none': the chat and console forms are handled by the page's script, never sent by the browser.
+    //   base-uri    'none': the page sets no <base>.
+    // Frames, objects, media, workers and manifests stay 'none' through default-src.
+    internal static string BuildPagePolicy(string html)
+    {
+        var scriptSources = new StringBuilder("'self'");
+        var seen = new HashSet<string>(StringComparer.Ordinal);
+        using (SHA256 sha = SHA256.Create())
+        {
+            foreach (Match match in InlineScriptPattern.Matches(html))
+            {
+                // The browser hashes the script text after its parser has turned CRLF and a lone CR into LF.
+                string text = match.Groups[1].Value.Replace("\r\n", "\n").Replace('\r', '\n');
+                string source = "'sha256-" + Convert.ToBase64String(sha.ComputeHash(Encoding.UTF8.GetBytes(text))) + "'";
+                if (seen.Add(source))
+                {
+                    scriptSources.Append(' ').Append(source);
+                }
+            }
+        }
+
+        return "default-src 'none'; script-src " + scriptSources +
+               "; style-src 'self' 'unsafe-inline'; img-src 'self' data:; font-src 'self'; connect-src 'self'" +
+               "; form-action 'none'; base-uri 'none'";
+    }
+
     private void ServeIndex(HttpListenerResponse response, ViewLevel viewLevel)
     {
         string html = Encoding.UTF8.GetString(EmbeddedAssets.Get("index.html"));
@@ -896,6 +949,7 @@ internal sealed class LiveMapHttpServer
         }
         html = html.Replace("{{TOKEN_QUERY}}", tokenQuery);
         html = html.Replace("{{TOKEN_VALUE}}", HtmlAttributeEncode(token));
+        response.Headers[ContentSecurityPolicyHeader] = BuildPagePolicy(html);
         WriteBytes(
             response,
             HttpStatusCode.OK,
