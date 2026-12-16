@@ -1,10 +1,8 @@
-# ValheimOne brand assets
+# ValheimOne logo files
 
-Final ValheimOne logo PNGs land here:
-
-- `valheimone-landscape.png`
-- `valheimone-landscape-dark.png`
-
-`valheimone-mark.svg` is the compass mark as a currentColor vector — the same
-artwork the live map's sidebar renders inline. Use it wherever the icon has to
-sit on an arbitrary background.
+| File | What it is |
+|---|---|
+| `hero.png` | The picture at the top of the README |
+| `valheimone-landscape.png` | The ValheimOne name on a transparent background |
+| `valheimone-icon.png` | The round icon, with smaller sizes in `valheimone-icon-512.png`, `-192`, `-64` and `-32` |
+| `valheimone-mark.svg` | The compass mark in one colour, as in the live map's sidebar. It takes the colour of the text around it. |
