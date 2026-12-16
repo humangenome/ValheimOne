@@ -9,7 +9,7 @@ inputs:
     required: true
   bepinex-sha256:
     description: >-
-      sha256 of that version's Thunderstore zip (the fleet pin, and the pin in
+      sha256 of that version's Thunderstore zip (the same one as the pin in
       tools/package-release.sh); the download is refused unless it matches
     required: true
   testserver:

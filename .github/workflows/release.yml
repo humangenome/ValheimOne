@@ -38,7 +38,7 @@ concurrency:
 
 env:
   BEPINEX_VERSION: 5.4.2360
-  # The pack zip's sha256: the fleet pin and tools/package-release.sh's pin (the toolchain refuses any other).
+  # The pack zip's sha256, the same as tools/package-release.sh's pin (the toolchain refuses any other).
   BEPINEX_SHA256: 6bca77b1016acfe0ffaebb6534c84b12ae8d12e5a96abbf59ec6e4526204fc6f
   RELEASE_TAG: ${{ inputs.tag || github.ref_name }}
   DRY_RUN: ${{ github.event.inputs.dry_run || 'false' }}
@@ -293,8 +293,8 @@ jobs:
           path: artifacts/release/ValheimOne-${{ steps.version.outputs.version }}-thunderstore.zip
           if-no-files-found: error
 
-      # The release page is made BY HAND, as a draft, as humangenome, before the tag (Security
-      # 2026-11-25/26/30). A tag never creates, edits or publishes a release here and never touches
+      # The release page is made BY HAND, as a draft, as humangenome, before the
+      # tag. A tag never creates, edits or publishes a release here and never touches
       # Latest: this step refuses unless exactly one release exists for the tag, it is a draft and
       # humangenome made it, and then it only attaches the files built above. gh finds drafts through
       # the release list (GitHub's look-up of a release by tag answers 404 for a draft).
@@ -302,7 +302,7 @@ jobs:
         if: env.DRY_RUN != 'true'
         shell: bash
         env:
-          # The workflow's own token (Security 2026-11-25); this job may write contents, so it sees drafts.
+          # The workflow's own token; this job may write contents, so it sees drafts.
           GH_TOKEN: ${{ github.token }}
           REPO: ${{ github.repository }}
           VERSION: ${{ steps.version.outputs.version }}
