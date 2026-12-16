@@ -98,51 +98,163 @@ A shortened answer:
 
 Armor items add an `armor` base/per-level summary. Conversion outputs list `sources` and their inputs list matching `uses`; methods are `smelter`, `cooking`, or `fermenter`. Creature drops include the creature prefab, localized name, and 0..1 base `chance`. Responses send a strong content-hash `ETag` and `Cache-Control: public, max-age=86400`; a matching `If-None-Match` receives `304 Not Modified`.
 
-## Admin API (token required)
+## Admin API
 
-With a non-empty `AccessToken`, the same port serves admin actions; console-specific routes additionally require `[LiveMap] ConsoleEnabled = true`. Every endpoint below returns `401` without the token (query `?token=...` or header `X-LiveMap-Token`), including when `PublicView = true`. With an empty `AccessToken` the admin endpoints stay locked out entirely.
+These need the admin token: `?token=...` in the address or an `X-LiveMap-Token` header. Without it they answer `401`, also when `PublicView = true`. With an empty `AccessToken` nobody can use them.
 
-| Endpoint | Method | Purpose |
+| Endpoint | What it does |
+|---|---|
+| `POST /api/console/exec` | Runs a console command |
+| `GET /api/console/log` | The server log, new lines only if you like |
+| `GET /api/console/meta` | The commands the console may run |
+| `POST /api/admin/kick` | Kicks a player |
+| `POST /api/admin/ban`, `POST /api/admin/unban` | Bans or unbans a player |
+| `GET /api/admin/banlist` | The ban list |
+| `POST /api/admin/shutdown` | Schedules or cancels a shutdown |
+| `POST /api/admin/chat` | Sends a server shout |
+| `POST /api/admin/save` | Saves the world |
+| `GET /api/stats` | The server's numbers now |
+| `GET /api/stats/history` | The server's numbers for the last 24 hours |
+| `POST` and `GET /api/stats/objects` | Counts the objects in the world |
+
+The console, kick, ban, ban list and shutdown endpoints also need `ConsoleEnabled = true`, and answer `404` without it. Chat, save and the numbers don't.
+
+Bodies are JSON, up to 8 KB, and need a `Content-Length` header. With `curl`, send an empty body as `-d ''`.
+
+### Console
+
+- `exec` takes `{"command":"vo players"}` and returns `{"ok":true,"output":[...]}`. A command that isn't in `ConsoleWhitelist` gets `403`, unless `AllowAllCommands = true`.
+- `log` takes `?cursor=N&max=M` and returns `{"cursor":N,"lines":[...]}`. Pass the returned cursor back to get only new lines. The server keeps the last `ConsoleLogLines` lines (500 by default).
+- Commands that need cheats, such as `sleep`, answer `not valid in the current context` until you run `devcommands`. Add `devcommands` to `ConsoleWhitelist` first.
+- `say` isn't in the default list, because it does nothing on a dedicated server. Use `POST /api/admin/chat`.
+
+### Kick, ban and unban
+
+Send `{"player":"..."}` with a character name, IP address or user ID.
+
+### Shutdown
+
+Send `{"seconds":60,"message":"Maintenance"}`, with 5 to 3600 seconds. The server warns players, saves and shuts down. Send `{"action":"cancel"}` to stop it. The answer has the deadline and the message.
+
+### Chat
+
+Send `{"text":"..."}`, up to 256 characters. The limit is 5 messages every 10 seconds.
+
+### Save
+
+`POST /api/admin/save` runs the game's own save, so it works when another mod has broken the console. It answers at once with `{"ok":true,"alreadySaving":false}`.
+
+Add `?wait=<seconds>` (1 to 120) to get the answer when the save has ended:
+
+- Saved: `{"ok":true,"saved":true,"alreadySaving":false,"savedUnixMs":...,"durationMs":...}`
+- Not saved: `{"ok":false,"saved":false,"error":"..."}`
+
+| `error` | What happened |
+|---|---|
+| `save failed` | The save failed. `stage` is `write` when the game couldn't write the files and `exception` for anything else, and `message` says why. |
+| `save not finished` | The save was still running when the wait ended. `waitedMs` says how long that was. |
+| `the game skipped the save` | The game refused to save, for example when the world didn't load. Also without `wait`. |
+| `world not loaded` | There is no world to save yet |
+| `not enough disk space to save` | The disk is too full |
+
+A save that was already running doesn't count. The answer is about the next one.
+
+### Stats
+
+`GET /api/stats` returns uptime, players, world objects (ZDOs), memory, frame times, the world's day and time, and a pending shutdown. `workingSetBytes` is the memory of the whole process.
+
+`GET /api/stats/history` returns one sample a minute for the last 24 hours, across restarts. `?since=<unixMs>` returns only newer ones.
+
+- `samples`: `unixMs` (the end of the minute), `frameAvgMs`, `frameMaxMs`, `frames`, `framesOver100Ms`, `zdoCount`, `monoHeapBytes`, `workingSetBytes`, `players` and `peers`.
+- `runs`: one entry per server start, with `bootUnixMs`, `lastSampleUnixMs` and `stop`. `stop` is `clean`, `running`, or `none` when the server crashed or was killed.
+- `intervalSeconds` (60), `retentionMinutes` (1440) and `bootUnixMs` for this run.
+
+### Object count
+
+`POST /api/stats/objects` starts a count and `GET` returns it. Counting takes at most 2 ms of each frame, so a big world takes longer but doesn't stutter. The shared and public views get `404`.
+
+- `POST` answers `202` when a count starts or is running, `200` with `"cached":true` when the last one is under 5 minutes old, and `409` while the map is reading the world for something else. Try again a little later.
+- `state` is `idle`, `scanning`, `ready` or `failed`, with `scanProgress` and `scanEtaSeconds` while it counts.
+- `objects` is the total. `kinds` has the 20 most common kinds as `{prefab,count}`.
+- `owners` has the 20 players who built the most as `{creatorId,name,objects}`. `name` is empty when the server can't tell who it is.
+
+## Map data
+
+| Endpoint | Who gets it | What it returns |
 |---|---|---|
-| `/api/console/exec` | POST `{"command":"..."}` | Run a console command via the game's own console path. Commands must be in `ConsoleWhitelist` unless `AllowAllCommands = true` (non-whitelisted → `403`). Returns `{"ok":true,"output":[...]}`. |
-| `/api/console/log` | GET `?cursor=N&max=M` | Cursor-based server-log polling from the in-memory ring buffer (`ConsoleLogLines`, default 500). Returns `{"cursor":N,"lines":[...]}`; pass the returned cursor back to get only new lines. |
-| `/api/console/meta` | GET | Whitelist, `allowAll` flag, and known command metadata for autocomplete. |
-| `/api/admin/kick` | POST `{"player":"name/ip/userID"}` | Kick a player. |
-| `/api/admin/ban` / `/api/admin/unban` | POST `{"player":"..."}` | Ban / unban. |
-| `/api/admin/banlist` | GET | Current ban list. |
-| `/api/admin/chat` | POST `{"text":"..."}` | Broadcast up to 256 characters as a server shout. Limited to 5 sends per 10 seconds and recorded in the admin activity audit. |
-| `/api/admin/save` | POST, optional `?wait=<seconds>` (1..120) | Runs the game's world save directly, never through the in-game console (it works when another mod has broken the console, and without `ConsoleEnabled`); the disk-space check stays. Without `wait` it answers at once: `{"ok":true,"alreadySaving":false}`. With `wait` it answers when this save has ended: `{"ok":true,"saved":true,"alreadySaving":false,"savedUnixMs":...,"durationMs":...}`, or `{"ok":false,"saved":false,"error":...}` where `error` is `save failed` (with `stage` and the game's `message`), `save not finished` (with `waitedMs`), `the game skipped the save` (the game declined it, for example a world that failed to load; also without `wait`), `world not loaded` or `not enough disk space to save`. A save already running when the request came in does not count: only one that started after it. Send the POST with an empty body (`Content-Length: 0`). |
-| `/api/admin/shutdown` | POST `{"seconds":60,"message":"Maintenance"}` or `{"action":"cancel"}` | Schedule a save-first server shutdown (5–3600 seconds) or cancel one. Returns the pending deadline and message. `{"cancel":true}` is also accepted. |
-| `/api/stats` | GET | Uptime, player/peer counts, ZDO count, Mono heap, `workingSetBytes` (the whole process, read at most once a minute), frame avg/max ms, world day/time, and pending-shutdown state. Needs the access token, not `ConsoleEnabled`. |
-| `/api/stats/history` | GET `?since=<unixMs>` | The server's numbers once a minute for the last 24 hours, across restarts: `intervalSeconds` (60), `retentionMinutes` (1440), `bootUnixMs` (this run), `runs` (`{bootUnixMs,lastSampleUnixMs,stop}`, where `stop` is `clean` when the mod saw its own quit, `none` when the run ended without it, such as a crash or a killed process, and `running`) and `samples` (`{unixMs,frameAvgMs,frameMaxMs,frames,framesOver100Ms,zdoCount,monoHeapBytes,workingSetBytes,players,peers}`; `unixMs` is the end of the minute). `since` returns only newer minutes. Gzipped when the caller accepts it. Kept on disk as `stats-yyyyMMdd.jsonl` next to the activity log, two days. Needs the access token, not `ConsoleEnabled`. |
-| `/api/stats/objects` | POST, then GET | Object census: `POST` starts one (`202`), or returns the running one, or the last result while it is under 5 minutes old (`200`, `"cached":true`); `409 {"error":"busy"}` while the map's bases survey is reading the world. `GET` returns the current state: `state` (`idle`, `scanning`, `ready`, `failed`), `scanProgress`, `scanEtaSeconds`, `durationMs`, `frames`, `busyMs`, `worstFrameMs`, `budgetMs`, `objects`, `zdoCount`, `kindsTotal`, `kinds` (the 20 most common prefabs, `{prefab,count}`), `ownedObjects`, `unownedObjects` and `owners` (the 20 players who built the most, `{creatorId,name,objects}`; `creatorId` is the in-game player ID as a string, `name` is empty when no bed, tombstone, ward or online character names it). The census reads the world a slice per frame, at most 2 ms of each frame, so a world of millions of objects takes more frames, not longer ones; counts are taken over a few seconds and can be off by objects that move or appear meanwhile. Admin view only (shared and public `404`); `ConsoleEnabled` is not required. |
+| `GET /api/players` | Everyone, with fewer fields on the public map | The players online |
+| `GET /api/activity` | Admin, shared | What happened on the server |
+| `GET /api/events` | Everyone | A live stream of changes |
+| `GET /api/chat` | Admin, shared | The last 32 chat messages |
+| `/api/webpins` | Admin, shared, public with `PublicWebPins = true` | Web pins |
+| `GET /api/entities` | Admin, shared | Ships, carts, portals, tombstones, wards, beds and creatures. Needs `EntityLayer = true`. |
+| `GET /api/leaderboard` | Admin, shared | Playtime, deaths and distance for up to 50 players |
+| `GET /api/heatmap` | Admin, shared | Where players have been. `?window=24h` or `?window=7d`. |
+| `GET /api/timelapse` | Admin, shared, public with `PublicTimelapse = true` | The list of timelapse frames |
+| `GET /api/timelapse/frame` | Same as the list | One frame, `?t=<unix-ms>` |
+| `GET /api/dungeons` | Admin, shared | The dungeon entrances found so far |
+| `GET /api/dungeons/{id}` | Admin, shared | One dungeon's rooms and the players in it |
 
-## Streaming and map-data endpoints
+A view that can't have an endpoint gets `404`. Web pins answer `403` instead.
 
-| Endpoint | Method | Purpose |
+The map page uses a few more, such as `/api/pois`, `/api/regions`, `/api/pins`, `/api/trail` and `/tiles/`. They aren't described here.
+
+### Players
+
+`GET /api/players` returns `{"players":[...],"unixMs":...,"snapshotAgeMs":...}`. `"stale":true` is added when the newest data is older than three updates. The data is read every `PlayerUpdateSeconds`, or every 30 seconds while nobody is on.
+
+| Field | Views | Meaning |
 |---|---|---|
-| `/api/players` | GET | The players online: `{players:[...],unixMs,snapshotAgeMs}`, plus `"stale":true` when the newest snapshot is older than three snapshot intervals (a snapshot every `PlayerUpdateSeconds`, every 30 s while nobody is on). Every view gets `name` (empty on the public map unless `PublicShowPlayerNames = true`) and `x`, `y`, `z` (metres; `y` is height). Admin and shared views also get `id` (the player's game session, new each time their game starts; the key for `/api/trail`), `biome`, `speedMps`, `headingDeg` (direction of travel from movement, kept while standing still), `facingDeg` (the way the body faces, from the rotation the player's game sends; 0 = +z, 90 = +x, one decimal; absent when the server has no player object for the player), `sessionStartUnixMs`, `distanceTodayM`, `health`, `maxHealth`, `dead`, `pvp`, `inBed` and `inDungeon` (`{id,label}`, while inside one). The admin view also gets `platformId`: the player's account as the game's admin and ban lists write it (`Steam_<SteamID64>`, or the crossplay platform's own form such as `Xbox_...`), the same when the player rejoins or the server restarts, `""` when the connection gives none; never on the shared or public view. With `RespectInGameVisibility = true` the shared and public views list only players who share their position in game. The same answer arrives as `players` events on `/api/events`. |
-| `/api/activity` | GET `?cursor=N` | Admin/shared only; public `404`. The activity feed: `{enabled,bootUnixMs,cursor,events:[{id,unixMs,type,data}]}`, the newest 100 after `cursor`. Ids start again at every server start, so a reader keeps its cursor only while `bootUnixMs` is unchanged. Types: `server.start`, `server.stop`, `player.join`, `player.leave`, `player.death`, `raid.start` / `raid.end` (`{name,event}`: the raid's words and the game's event name), `boss.defeated` (`{name,key,firstTime}`, on every kill, also repeats, and for an admin's `setkey defeated_...`), `world.save` (`{durationMs}`, at the save's end), `world.save_failed` (`{stage,message}`: `write` when the game could not write the files, `exception` when the save threw; `message` is the game's own line, up to 160 characters), `day.change`, `admin.command`, `admin.action`. The same entries arrive as `activity` events on `/api/events`. The shared view gets no `admin.command` or `admin.action` entries (they name the operator) and no `steamId` on `player.join`; its `cursor` still moves past them. |
-| `/api/events` | GET (SSE) | Server-Sent-Events stream. Map-view auth rules apply. Named events include `players`, change-detected `status`, new `chat` messages for admin/shared views, and incremental `log` batches for console-authorized admin tokens only. Sends `retry: 5000`. Open streams are capped per view: 6 Admin, 3 Shared, 2 Public. A view over its cap gets `409` and the map keeps polling. |
-| `/api/chat` | GET | Admin/shared only; public returns `404`. Returns the current 32-message ring buffer oldest-first as `{"chats":[{"sequence":1,"x":0,"z":0,"playerName":"...","text":"...","shout":false,"unixMs":1720000000000}]}`. Player chat follows `MirrorChat`; server-originated shouts remain available when mirroring is off. |
-| `/api/webpins` | GET; POST `{"x","z","icon","label","author"}`; PATCH and DELETE `/api/webpins/{id}` | Web pins: `{revision,sharedEditing,pins:[{id,x,z,icon,label,author,checked,createdUnixMs,updatedUnixMs,own}]}`. Admin view reads and changes every pin and is the only view that gets `author`. The shared view reads them and, with `SharedPinEditing = true`, adds pins and changes or deletes only the ones made with the same `X-Pin-Editor` header: a random key of exactly 32 lowercase hex characters the client makes once and keeps (the server stores only its SHA-256, in `webpins-editors.json`); `own` is `true` on those pins. A pin made without a key, from the admin view, or before 0.13.32, changes from the admin view only. Public: `403` unless `PublicWebPins = true`, then read only. Writes are limited to 5 a second per address. |
-| `/api/heatmap` | GET `?window=24h` or `?window=7d` | Admin/shared only; public returns `404`. Returns the aggregate activity grid used by the default-off Activity Heatmap layer. |
-| `/api/timelapse` | GET | Admin/shared only by default; public returns `404` unless `PublicTimelapse = true`. Returns the frame index, disk usage, capture interval, and active retention bounds. |
-| `/api/timelapse/frame` | GET `?t=<unix-ms>` | Uses the same access rules as the timelapse index. Returns one aggregate history frame with explored fog, bases, movement, world day and boss progression, plus portal, bed, and ward positions when captured. |
-| `/api/leaderboard` | GET | Admin/shared only; public returns `404`. Returns per-wipe playtime, deaths, and distance traveled for up to 50 display names; no platform identifiers are exposed. |
-| `/api/dungeons` | GET | Admin/shared only; public returns `404`. Returns discovered dungeon entrances with generation and interior state, room counts, and live-player counts. |
-| `/api/dungeons/{id}` | GET | Admin/shared only; public returns `404`. Returns one dungeon's generated room layout and live players inside for the dungeon map; unknown IDs return `404`. |
-| `/api/entities` | GET | Admin and shared views + `EntityLayer = true` only (public `404`). Ships, carts, portals, tombstones, wards, beds and creatures (refreshed every 30 s, creatures every 10 s, while a map asks for them; per-kind caps from 150 to 500 with a `truncated` flag) plus the active raid `event` object. The scan reads the world once for every tracked kind together, at most 2 ms of each frame. |
+| `name` | All | Character name. Empty on the public map unless `PublicShowPlayerNames = true`. |
+| `x`, `y`, `z` | All | Position in metres. `y` is the height. |
+| `id` | Admin, shared | The player's game session. It changes each time their game starts. |
+| `biome`, `speedMps`, `headingDeg` | Admin, shared | Where they are, how fast and which way they move |
+| `facingDeg` | Admin, shared | Which way the body faces: 0 is +z, 90 is +x. Left out when the server doesn't know. |
+| `sessionStartUnixMs`, `distanceTodayM` | Admin, shared | When they joined and how far they went today |
+| `health`, `maxHealth`, `dead`, `pvp`, `inBed` | Admin, shared | The character's state |
+| `inDungeon` | Admin, shared | `{id,label}` while inside a dungeon |
+| `platformId` | Admin | The player's account as the ban list writes it, such as `Steam_<SteamID64>`. It stays the same when they rejoin. Empty when the connection gives none. |
 
-Admin and shared views also get an `"event"` raid object (`{name,x,z,radius,elapsed,duration}` or `null`) on `/api/status` regardless of `EntityLayer`.
+While `RespectInGameVisibility = true`, the shared and public views list only players who share their position in the game.
 
-The map page uses more endpoints than these, such as `/api/pois`, `/api/regions`, `/api/pins`, `/api/trail` and `/tiles/`. They aren't described here.
+### Activity
 
-Notes:
+`GET /api/activity?cursor=N` returns `{enabled,bootUnixMs,cursor,events:[{id,unixMs,type,data}]}`, the newest 100 after `cursor`. Ids start again at every server start, so start over when `bootUnixMs` changes.
 
-- POST bodies are JSON, max 8 KB. Send a `Content-Length` header (an empty body with `Content-Length: 0` is fine for `/api/admin/save`; `curl` needs `-d ''`).
-- Cheat-gated commands (e.g. `sleep`) execute through the same rules as the in-game console: they report `not valid in the current context` until `devcommands` is enabled. Add `devcommands` to `ConsoleWhitelist` or set `AllowAllCommands = true` if you want that from the web console.
-- `say` is not in the default whitelist: the vanilla command is a silent no-op on dedicated servers (it requires a local player).
+| `type` | When |
+|---|---|
+| `server.start`, `server.stop` | The server started or stopped |
+| `player.join`, `player.leave`, `player.death` | A player joined, left or died |
+| `raid.start`, `raid.end` | A raid started or ended: `{name,event}` |
+| `boss.defeated` | A boss was killed: `{name,key,firstTime}`. Sent on every kill. |
+| `world.save` | A save ended: `{durationMs}` |
+| `world.save_failed` | A save failed: `{stage,message}` with the game's own message |
+| `day.change` | A new day began |
+| `admin.command`, `admin.action` | An admin ran a command or used an admin tool |
+
+The shared view gets no `admin.` entries and no `steamId` on `player.join`.
+
+### Live stream
+
+`GET /api/events` is a Server-Sent Events stream. It sends `players`, `status` and map pings as they change, `webpins` with the new revision when a pin changes, `chat` and `activity` to the admin and shared views, and `log` to the admin view when the console is on. At most 6 admin, 3 shared and 2 public streams can be open. The next one gets `409`.
+
+### Chat messages
+
+`GET /api/chat` returns `{"chats":[...]}`, oldest first. Each message has `sequence`, `x`, `z`, `playerName`, `text`, `shout` and `unixMs`. Player chat is there only with `MirrorChat = true`. Server shouts always are.
+
+### Web pins
+
+`GET /api/webpins` returns `{revision,sharedEditing,pins:[...]}`. Each pin has `id`, `x`, `z`, `icon`, `label`, `checked`, `createdUnixMs`, `updatedUnixMs` and `own`. Only the admin view gets `author`.
+
+Add a pin with `POST /api/webpins` and `{"x":0,"z":0,"icon":"...","label":"..."}`. Change or delete one with `PATCH` or `DELETE` on `/api/webpins/{id}`. The limit is 5 changes a second.
+
+The admin view can change every pin. With `SharedPinEditing = true`, the shared view can add pins and change its own: send the same `X-Pin-Editor` header each time, a random key of 32 lowercase hex characters. `own` is `true` on the pins made with that key.
+
+### Ships, carts and portals
+
+`GET /api/entities` is refreshed every 30 seconds, and creatures every 10, while a map asks for it. Each kind has a limit between 150 and 500, and `truncated` is set when there are more.
+
+The admin and shared views also get the running raid as `event` on `/api/status`: `{name,x,z,radius,elapsed,duration}`, or `null`. It doesn't need `EntityLayer`.
 
 ## A2S query responder
 
