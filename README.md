@@ -116,9 +116,9 @@ Valheim Dedicated Server/
 
 ### Install on players' PCs
 
-You can join a ValheimOne server with an unmodded game, on PC or console. The live map, the browser console, the alerts and the raid settings in World Events work with nothing installed on your side.
+You can join a ValheimOne server with an unmodded game, on PC or console. The live map, the browser console, the alerts and the raid settings in `[Events]` work with nothing installed on your side.
 
-The other gameplay modules are applied by the player's own game, so they only work on a PC that also has ValheimOne. That includes Drops, Gathering and the guardian power settings in World Events. Loot is rolled on the PC of the player standing nearby, so a player without ValheimOne gets normal drops. Console players can't install mods.
+The other gameplay modules are applied by the player's own game, so they only work on a PC that also has ValheimOne. That includes `[Drops]`, `[Gathering]` and the guardian power settings in `[Events]`. Loot is rolled on the PC of the player standing nearby, so a player without ValheimOne gets normal drops. Console players can't install mods.
 
 1. Close Valheim. Open the [latest release](https://github.com/HumanGenome/ValheimOne/releases/latest) and download `ValheimOne-full-<version>.zip` under **Assets**. The green Code button gives you the source, not the mod.
 2. In Steam, right click Valheim, then Manage, then Browse local files. Extract the ZIP into that folder so `winhttp.dll` and `BepInEx/` sit next to `valheim.exe`.
