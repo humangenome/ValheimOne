@@ -206,7 +206,7 @@ The map page uses a few more, such as `/api/pois`, `/api/regions`, `/api/pins`, 
 | Field | Views | Meaning |
 |---|---|---|
 | `name` | All | Character name. Empty on the public map unless `PublicShowPlayerNames = true`. |
-| `x`, `y`, `z` | All | Position in metres. `y` is the height. |
+| `x`, `y`, `z` | All | Position in meters. `y` is the height. |
 | `id` | Admin, shared | The player's game session. It changes each time their game starts. |
 | `biome`, `speedMps`, `headingDeg` | Admin, shared | Where they are, how fast and which way they move |
 | `facingDeg` | Admin, shared | Which way the body faces: 0 is +z, 90 is +x. Left out when the server doesn't know. |
