@@ -116,9 +116,35 @@ Valheim Dedicated Server/
 
 ### Install on players' PCs
 
-You can join a ValheimOne server with an unmodded game, on PC or console. The live map, the browser console, the alerts and the raid settings in `[Events]` work with nothing installed on your side.
+You can join a ValheimOne server with an unmodded game. You need ValheimOne on your PC only when the server turns on gameplay settings marked Synced, such as carry weight, stamina, drops, gathering or crafting from nearby chests. Your own game applies those settings, so without the mod you play with Valheim's normal values.
 
-The other gameplay modules are applied by the player's own game, so they only work on a PC that also has ValheimOne. That includes `[Drops]`, `[Gathering]` and the guardian power settings in `[Events]`. Loot is rolled on the PC of the player standing nearby, so a player without ValheimOne gets normal drops. Console players can't install mods.
+The live map, the browser console, the alerts and the raid settings in `[Events]` work with nothing installed on your side.
+
+The other gameplay modules are applied by the player's own game, so they only work on a PC that also has ValheimOne. That includes `[Drops]`, `[Gathering]` and the guardian power settings in `[Events]`. Loot is rolled on the PC of the player standing nearby, so a player without ValheimOne gets normal drops.
+
+Console players can't install mods, so Synced settings never reach them. They still join and play with Valheim's normal values.
+
+#### Install with r2modman
+
+r2modman is a free mod manager. It installs ValheimOne with the BepInEx mod loader it needs, and keeps both apart from your game folder.
+
+1. Open [r2modman on Thunderstore](https://thunderstore.io/c/valheim/p/ebkr/r2modman/) and click **Download**. Open the downloaded zip, run `r2modman-Setup-<version>.exe` and follow the installer.
+
+   <img src="docs/screenshots/thunderstore-r2modman-download-20261220.png" alt="r2modman's page on Thunderstore with the Download button outlined" width="600">
+
+2. Start r2modman. Search for Valheim and click **Select game**. If it asks which store manages your game, pick the one you bought Valheim on and click **Select platform**. Pick the **Default** profile and click **Select**.
+3. Click **Online** and type `ValheimOne` in the search box. Click ValheimOne by HumanGenome.
+
+   <img src="docs/screenshots/thunderstore-valheimone-listing-20261220.png" alt="ValheimOne by HumanGenome as it is listed on Thunderstore" width="600">
+
+4. Click **Download**, keep the newest version and click **Download with dependencies**. r2modman adds BepInExPack_Valheim with it.
+5. Click **Start modded**, then join the server. It sends its settings to your game when you join.
+
+Start Valheim with **Start modded** every time. Starting it from Steam loads the game folder, which has no ValheimOne unless you installed it there too.
+
+- **Mod manager profile:** install [ValheimOne from Thunderstore](https://thunderstore.io/c/valheim/p/HumanGenome/ValheimOne/) in r2modman or Thunderstore Mod Manager and start the game from the manager. A profile and the game folder are separate installs.
+
+#### Install without a mod manager
 
 1. Close Valheim. Open the [latest release](https://github.com/HumanGenome/ValheimOne/releases/latest) and download `ValheimOne-full-<version>.zip` under **Assets**. The green Code button gives you the source, not the mod.
 2. In Steam, right click Valheim, then Manage, then Browse local files. Extract the ZIP into that folder so `winhttp.dll` and `BepInEx/` sit next to `valheim.exe`.
@@ -135,7 +161,6 @@ Valheim/
 ```
 
 - **Already running BepInEx:** use the plugin-only ZIP instead. It holds the mod and its settings file, without BepInEx.
-- **Mod manager profile:** install [ValheimOne from Thunderstore](https://thunderstore.io/c/valheim/p/HumanGenome/ValheimOne/) in r2modman or Thunderstore Mod Manager and start the game from the manager. A profile and the game folder are separate installs.
 - **Linux and Steam Deck:** set the Steam launch option `./start_game_bepinex.sh %command%`.
 - **Check it:** `BepInEx/LogOutput.log` shows `Sent VO_Hello to server` and `Server config applied` after you join. The server log shows `is modded: handshake ok` or `is vanilla: no VO_Hello received within 15s` for each player.
 - **Versions:** keep the server and every PC on the same minor version, 0.13.x with 0.13.x. After a Valheim patch, check the releases page before you play.
